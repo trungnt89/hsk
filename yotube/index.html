@@ -969,9 +969,14 @@
               </div>
 
               <div class="settings-col">
-                <button id="btn-launch" class="btn btn-primary" type="button" style="padding: 11px 16px">
-                  Phát toàn màn hình
-                </button>
+                <div class="btn-row">
+                  <button id="btn-launch" class="btn btn-primary" type="button" style="padding: 11px 16px">
+                    Phát tại đây
+                  </button>
+                  <button id="btn-launch-window" class="btn" type="button" style="padding: 11px 16px; flex: 1">
+                    Mở cửa sổ mới
+                  </button>
+                </div>
 
                 <div class="btn-row">
                   <button id="btn-save-default" class="btn" type="button" style="flex: 1">Lưu mặc định</button>
@@ -1004,10 +1009,11 @@
       <!-- Standby / Turned-Off Overlay -->
       <div id="off-overlay" role="dialog" aria-modal="true" aria-label="Đã tắt trình phát">
         <div class="error-card">
-          <h2>Đã tắt trình phát</h2>
-          <p>Video đã dừng và tắt âm thanh. Bạn có thể phát lại ngay hoặc mở màn hình cài đặt URL.</p>
+          <h2 id="off-title">Đã tắt trình phát</h2>
+          <p id="off-desc">Video đã dừng và tắt âm thanh. Bạn có thể phát lại ngay hoặc mở màn hình cài đặt URL.</p>
           <div class="error-actions">
-            <button id="btn-off-resume" class="btn btn-primary" type="button">Phát lại</button>
+            <button id="btn-off-window" class="btn btn-primary" type="button">Mở cửa sổ mới</button>
+            <button id="btn-off-resume" class="btn" type="button">Phát lại</button>
             <button id="btn-off-config" class="btn" type="button">Cài đặt URL</button>
           </div>
         </div>
@@ -1079,6 +1085,9 @@
         var liveControlsSection = document.getElementById('live-controls-section');
         var btnSettingsPlaylist = document.getElementById('btn-settings-playlist');
         var offOverlayEl = document.getElementById('off-overlay');
+        var offTitleEl = document.getElementById('off-title');
+        var offDescEl = document.getElementById('off-desc');
+        var btnOffWindow = document.getElementById('btn-off-window');
         var btnOffResume = document.getElementById('btn-off-resume');
         var btnOffConfig = document.getElementById('btn-off-config');
         var playlistDrawerEl = document.getElementById('playlist-drawer');
@@ -1119,6 +1128,7 @@
         var formErrorEl = document.getElementById('form-error');
         var shareUrlEl = document.getElementById('share-url');
         var btnLaunch = document.getElementById('btn-launch');
+        var btnLaunchWindow = document.getElementById('btn-launch-window');
         var btnCopy = document.getElementById('btn-copy');
         var btnSaveDefault = document.getElementById('btn-save-default');
         var defaultStatusEl = document.getElementById('default-status');
@@ -2431,6 +2441,12 @@
           hideError();
           loadingOverlayEl.classList.add('hidden');
           if (sideRailEl) sideRailEl.classList.add('hidden');
+          if (offTitleEl) offTitleEl.textContent = 'Đã tắt trình phát';
+          if (offDescEl) {
+            offDescEl.textContent =
+              'Video đã dừng và tắt âm thanh. Bạn có thể phát lại ngay hoặc mở màn hình cài đặt URL.';
+          }
+          if (btnOffResume) btnOffResume.textContent = 'Phát lại';
           if (offOverlayEl) offOverlayEl.classList.add('visible');
           try {
             if (window.opener) window.close();
@@ -2528,6 +2544,66 @@
           shareUrlEl.textContent = generatedUrl;
         }
 
+        function buildWindowPlayerUrl(cfg) {
+          var share = buildShareUrlString(cfg);
+          return share + (share.indexOf('?') === -1 ? '?win=1' : '&win=1');
+        }
+
+        function openPlayerInNewWindow(cfg) {
+          var targetUrl = buildWindowPlayerUrl(cfg);
+          var w = window.screen ? (window.screen.availWidth || window.screen.width || 1920) : 1920;
+          var h = window.screen ? (window.screen.availHeight || window.screen.height || 1080) : 1080;
+          var features = [
+            'popup=yes',
+            'left=0',
+            'top=0',
+            'screenX=0',
+            'screenY=0',
+            'width=' + w,
+            'height=' + h,
+            'menubar=no',
+            'toolbar=no',
+            'location=no',
+            'personalbar=no',
+            'status=no',
+            'scrollbars=no',
+            'resizable=yes',
+          ].join(',');
+          try {
+            var win = window.open(targetUrl, 'cinelink_player_win', features);
+            if (!win || win.closed || typeof win.closed === 'undefined') {
+              return null;
+            }
+            try {
+              win.moveTo(0, 0);
+              win.resizeTo(w, h);
+              win.focus();
+            } catch (e) {}
+            return win;
+          } catch (e) {
+            return null;
+          }
+        }
+
+        function showWindowSpawnedStandby(cfg) {
+          activeConfig = cfg;
+          closePlaylistDrawer();
+          if (settingsModalEl) settingsModalEl.classList.remove('open');
+          if (btnRailConfig) btnRailConfig.classList.remove('active');
+          bodyEl.classList.remove('setup-only');
+          destroyPlayer();
+          hideError();
+          loadingOverlayEl.classList.add('hidden');
+          if (sideRailEl) sideRailEl.classList.add('hidden');
+          if (offTitleEl) offTitleEl.textContent = 'Đang mở ở cửa sổ mới';
+          if (offDescEl) {
+            offDescEl.textContent =
+              'Trình phát toàn màn hình đang chạy ở cửa sổ riêng. Bạn có thể mở lại cửa sổ mới hoặc phát tại đây.';
+          }
+          if (btnOffResume) btnOffResume.textContent = 'Phát tại đây';
+          if (offOverlayEl) offOverlayEl.classList.add('visible');
+        }
+
         function launchFromBuilder() {
           var cfg = buildConfigFromBuilder();
           if (!cfg.videoId && !cfg.playlistId && cfg.queue.length === 0) {
@@ -2578,6 +2654,27 @@
         });
 
         btnLaunch.addEventListener('click', launchFromBuilder);
+
+        if (btnLaunchWindow) {
+          btnLaunchWindow.addEventListener('click', function () {
+            var cfg = buildConfigFromBuilder();
+            if (!cfg.videoId && !cfg.playlistId && cfg.queue.length === 0) {
+              formErrorEl.style.display = 'block';
+              formErrorEl.textContent = 'Vui lòng nhập Video ID, Playlist ID hoặc danh sách các Video ID hợp lệ.';
+              return;
+            }
+            formErrorEl.style.display = 'none';
+            var win = openPlayerInNewWindow(cfg);
+            if (win) {
+              bodyEl.classList.add('player-active');
+              showWindowSpawnedStandby(cfg);
+            } else {
+              formErrorEl.style.display = 'block';
+              formErrorEl.textContent =
+                'Trình duyệt đang chặn cửa sổ bật lên. Hãy cho phép pop-up cho trang này rồi thử lại.';
+            }
+          });
+        }
 
         btnCopy.addEventListener('click', function () {
           var text = shareUrlEl.textContent;
@@ -2721,6 +2818,19 @@
             openPlaylistDrawer();
           });
         }
+        if (btnOffWindow) {
+          btnOffWindow.addEventListener('click', function () {
+            var winCfg = activeConfig || getSavedDefaultConfig();
+            var win = openPlayerInNewWindow(winCfg);
+            if (win) {
+              bodyEl.classList.add('player-active');
+              showWindowSpawnedStandby(winCfg);
+            } else if (offDescEl) {
+              offDescEl.textContent =
+                'Trình duyệt đang chặn pop-up. Hãy bật cho phép cửa sổ bật lên cho trang này hoặc nhấn "Phát tại đây".';
+            }
+          });
+        }
         if (btnOffResume) {
           btnOffResume.addEventListener('click', function () {
             var resumeCfg = activeConfig || getSavedDefaultConfig();
@@ -2793,15 +2903,38 @@
           startPlayer(parsed);
         });
 
-        // Boot: auto-launch URL config or saved default playlist immediately
+        // Boot: auto-open in a new fullscreen popup window (unless already spawned or ?setup=1)
         var bootParams = new URLSearchParams(window.location.search);
+        var isSpawnedWindow =
+          bootParams.get('win') === '1' ||
+          window.name === 'cinelink_player_win' ||
+          Boolean(window.opener && window.opener !== window);
+
         if (bootParams.get('setup') === '1' || bootParams.get('config') === '1') {
           openBuilder();
         } else {
           var initial = parseConfigFromUrl() || getSavedDefaultConfig();
-          bodyEl.classList.add('player-active');
-          tryFullscreen();
-          startPlayer(initial);
+          if (isSpawnedWindow) {
+            try {
+              if (window.screen && window.moveTo && window.resizeTo) {
+                window.moveTo(0, 0);
+                window.resizeTo(window.screen.availWidth, window.screen.availHeight);
+              }
+            } catch (e) {}
+            bodyEl.classList.add('player-active');
+            tryFullscreen();
+            startPlayer(initial);
+          } else {
+            var spawnedWin = openPlayerInNewWindow(initial);
+            if (spawnedWin) {
+              bodyEl.classList.add('player-active');
+              showWindowSpawnedStandby(initial);
+            } else {
+              bodyEl.classList.add('player-active');
+              tryFullscreen();
+              startPlayer(initial);
+            }
+          }
         }
       })();
     </script>

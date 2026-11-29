@@ -173,6 +173,50 @@
         background: var(--accent-hover);
       }
 
+      /* Fullscreen & Audio 1-Tap Capture Overlay (covers cross-origin iframe until unlocked) */
+      #unlock-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 25;
+        display: none;
+        align-items: flex-end;
+        justify-content: center;
+        padding: 24px 20px 84px;
+        background: rgba(0, 0, 0, 0.06);
+        cursor: pointer;
+      }
+
+      body.player-active #unlock-overlay:not(.hidden) {
+        display: flex;
+      }
+
+      .unlock-banner {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        max-width: 92vw;
+        padding: 12px 16px;
+        border-radius: 10px;
+        background: rgba(12, 12, 15, 0.92);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        backdrop-filter: blur(12px);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+      }
+
+      .unlock-text {
+        font-size: 13px;
+        color: var(--text);
+        line-height: 1.45;
+      }
+
+      .unlock-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
       /* Error Overlay */
       #error-overlay {
         position: fixed;
@@ -547,6 +591,17 @@
         <div class="spinner" aria-hidden="true"></div>
         <span>Đang khởi chạy trình phát toàn màn hình</span>
       </div>
+      <div id="unlock-overlay" class="hidden" role="button" tabindex="0" aria-label="Chạm vào màn hình để mở toàn màn hình và bật âm thanh">
+        <div class="unlock-banner">
+          <span id="unlock-text" class="unlock-text">
+            Chạm vào màn hình hoặc nhấn phím bất kỳ để bật Toàn màn hình &amp; Âm thanh 100%
+          </span>
+          <div class="unlock-actions">
+            <button id="unlock-go" class="hud-btn accent" type="button">Kích hoạt ngay</button>
+            <button id="unlock-dismiss" class="hud-btn" type="button">Ẩn</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Auto-hiding Floating HUD -->
@@ -781,10 +836,17 @@
             </p>
           </div>
           <div class="panel">
-            <h2 style="font-size: 18px; font-weight: 600">Cơ chế Autoplay &amp; Toàn màn hình</h2>
+            <h2 style="font-size: 18px; font-weight: 600">Cơ chế Autoplay, F11 &amp; Chế độ Kiosk tự động 100%</h2>
             <p class="hint">
-              Trình duyệt mặc định chặn video tự phát có âm thanh nếu chưa có thao tác chạm. Ứng dụng tự động dò trạng thái sau 450ms và chuyển sang tắt tiếng để video luôn tự phát ngay, đồng thời kích hoạt `youtube-nocookie.com` giảm quảng cáo theo dõi.
+              Vì lý do bảo mật chống chiếm màn hình, trình duyệt chặn <span class="mono-inline">F11</span> / toàn màn hình và âm thanh tự động khi vừa tải trang nếu chưa có 1 cú chạm chuột. Khi chạy web bình thường, chỉ cần chạm 1 lần vào bất kỳ đâu trên màn hình để bung toàn màn hình + âm lượng 100%.
             </p>
+            <p class="hint">
+              Nếu muốn mở lên là tự động <span class="mono-inline">F11</span> toàn màn hình &amp; có tiếng ngay lập tức không cần chạm (màn hình TV / trình chiếu), hãy chạy Chrome/Edge bằng lệnh Kiosk dưới đây:
+            </p>
+            <div id="kiosk-cmd" class="url-box"></div>
+            <div class="btn-row">
+              <button id="btn-copy-kiosk" class="btn" type="button">Sao chép lệnh Kiosk (F11 tự động)</button>
+            </div>
           </div>
         </section>
       </main>
@@ -826,6 +888,10 @@
         var playerStageEl = document.getElementById('player-stage');
         var ytMountEl = document.getElementById('yt-mount');
         var loadingOverlayEl = document.getElementById('loading-overlay');
+        var unlockOverlayEl = document.getElementById('unlock-overlay');
+        var unlockTextEl = document.getElementById('unlock-text');
+        var unlockGoBtn = document.getElementById('unlock-go');
+        var unlockDismissBtn = document.getElementById('unlock-dismiss');
         var hudEl = document.getElementById('hud');
         var hudTrackEl = document.getElementById('hud-track');
         var btnPrev = document.getElementById('btn-prev');
@@ -863,6 +929,8 @@
         var defaultStatusEl = document.getElementById('default-status');
         var btnSample = document.getElementById('btn-sample');
         var btnDownloadSelf = document.getElementById('btn-download-self');
+        var kioskCmdEl = document.getElementById('kiosk-cmd');
+        var btnCopyKiosk = document.getElementById('btn-copy-kiosk');
 
         function cloneDefaultConfig() {
           return JSON.parse(JSON.stringify(BUILTIN_DEFAULT_CONFIG));
@@ -1095,6 +1163,57 @@
         }
 
         var pendingGesture = false;
+        var unlockDismissed = false;
+
+        function isBrowserInFullscreen() {
+          if (
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement
+          ) {
+            return true;
+          }
+          try {
+            if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) {
+              return true;
+            }
+          } catch (e) {}
+          try {
+            if (
+              window.screen &&
+              Math.abs(window.innerHeight - window.screen.height) <= 2 &&
+              Math.abs(window.innerWidth - window.screen.width) <= 2
+            ) {
+              return true;
+            }
+          } catch (e) {}
+          return false;
+        }
+
+        function syncUnlockOverlay() {
+          if (!unlockOverlayEl) return;
+          if (!bodyEl.classList.contains('player-active') || unlockDismissed || (activeConfig && !activeConfig.showHud)) {
+            unlockOverlayEl.classList.add('hidden');
+            return;
+          }
+          var inFs = isBrowserInFullscreen();
+          var needsSound = Boolean(activeConfig && activeConfig.mute !== 'muted' && isMutedState);
+          if (inFs && !needsSound) {
+            unlockOverlayEl.classList.add('hidden');
+            disarmUnlockGesture();
+            return;
+          }
+          if (!inFs && needsSound) {
+            unlockTextEl.textContent =
+              'Chạm vào màn hình hoặc nhấn phím bất kỳ để bật Toàn màn hình & Âm thanh 100%';
+          } else if (!inFs) {
+            unlockTextEl.textContent = 'Chạm vào màn hình hoặc nhấn phím bất kỳ để bật Toàn màn hình';
+          } else {
+            unlockTextEl.textContent = 'Chạm vào màn hình hoặc nhấn phím bất kỳ để bật Âm thanh 100%';
+          }
+          unlockOverlayEl.classList.remove('hidden');
+        }
 
         function applyFullVolume(p) {
           if (!p) return;
@@ -1103,69 +1222,125 @@
             p.setVolume(100);
             isMutedState = false;
             updateSoundLabel();
+            syncUnlockOverlay();
           } catch (e) {}
         }
 
-        function onFirstInteractionUnlock() {
+        function onFirstInteractionUnlock(e) {
+          if (
+            e &&
+            e.target &&
+            ((unlockDismissBtn && (e.target === unlockDismissBtn || unlockDismissBtn.contains(e.target))) ||
+              (hudEl && hudEl.contains(e.target)))
+          ) {
+            return;
+          }
+          if (e && e.type === 'keydown') {
+            if (e.key === 'Escape') return;
+            if (e.key === 'F11') {
+              setTimeout(function () {
+                if (activeConfig && activeConfig.mute !== 'muted' && player) {
+                  applyFullVolume(player);
+                }
+                updateFullscreenLabel();
+                syncUnlockOverlay();
+              }, 120);
+              return;
+            }
+          }
           disarmUnlockGesture();
           if (!bodyEl.classList.contains('player-active')) return;
           tryFullscreen();
           if (activeConfig && activeConfig.mute !== 'muted' && player) {
             applyFullVolume(player);
           }
+          try {
+            if (player && typeof player.playVideo === 'function') {
+              player.playVideo();
+            }
+          } catch (err) {}
+          syncUnlockOverlay();
         }
 
         function disarmUnlockGesture() {
           if (!pendingGesture) return;
           pendingGesture = false;
-          window.removeEventListener('pointerdown', onFirstInteractionUnlock, true);
+          window.removeEventListener('click', onFirstInteractionUnlock, true);
           window.removeEventListener('keydown', onFirstInteractionUnlock, true);
         }
 
         function armUnlockGesture() {
-          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          var inFs = isBrowserInFullscreen();
           var needsSound = Boolean(activeConfig && activeConfig.mute !== 'muted' && isMutedState);
+          syncUnlockOverlay();
           if (pendingGesture || (inFs && !needsSound)) return;
           pendingGesture = true;
-          window.addEventListener('pointerdown', onFirstInteractionUnlock, { capture: true, passive: true });
+          window.addEventListener('click', onFirstInteractionUnlock, { capture: true, passive: true });
           window.addEventListener('keydown', onFirstInteractionUnlock, { capture: true, passive: true });
         }
 
-        function tryFullscreen() {
-          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-          if (inFs) {
-            if (!activeConfig || activeConfig.mute === 'muted' || !isMutedState) {
-              disarmUnlockGesture();
+        function requestFsOnElement(el) {
+          if (!el) return null;
+          try {
+            if (el.requestFullscreen) {
+              try {
+                return el.requestFullscreen({ navigationUI: 'hide' });
+              } catch (optErr) {
+                return el.requestFullscreen();
+              }
             }
+            var legacyReq =
+              el.webkitRequestFullscreen || el.mozRequestFullScreen || el.msRequestFullscreen;
+            if (legacyReq) {
+              return legacyReq.call(el);
+            }
+          } catch (e) {}
+          return null;
+        }
+
+        function tryFullscreen() {
+          if (isBrowserInFullscreen()) {
+            updateFullscreenLabel();
+            syncUnlockOverlay();
             return;
           }
-          var stageVisible = bodyEl.classList.contains('player-active') && playerStageEl;
-          var target = stageVisible ? playerStageEl : document.documentElement;
-          var req = target.requestFullscreen || target.webkitRequestFullscreen;
-          if (req) {
-            try {
-              var res = req.call(target);
-              if (res && typeof res.then === 'function') {
-                res
-                  .then(function () {
-                    updateFullscreenLabel();
-                    if (!activeConfig || activeConfig.mute === 'muted' || !isMutedState) {
-                      disarmUnlockGesture();
-                    }
-                  })
-                  .catch(function () {
-                    armUnlockGesture();
-                  });
-              }
-            } catch (e) {
-              armUnlockGesture();
+          try {
+            if (window.screen && window.moveTo && window.resizeTo) {
+              window.moveTo(0, 0);
+              window.resizeTo(window.screen.availWidth, window.screen.availHeight);
             }
+          } catch (e) {}
+          var stageVisible = bodyEl.classList.contains('player-active') && playerStageEl;
+          var primaryTarget = stageVisible ? playerStageEl : document.documentElement;
+          var res = requestFsOnElement(primaryTarget);
+          if (!res && primaryTarget !== document.documentElement) {
+            res = requestFsOnElement(document.documentElement);
+          }
+          if (res && typeof res.then === 'function') {
+            res
+              .then(function () {
+                updateFullscreenLabel();
+                syncUnlockOverlay();
+              })
+              .catch(function () {
+                armUnlockGesture();
+              });
+          } else {
+            setTimeout(function () {
+              if (!isBrowserInFullscreen()) {
+                armUnlockGesture();
+              } else {
+                updateFullscreenLabel();
+                syncUnlockOverlay();
+              }
+            }, 60);
           }
         }
 
         function updateFullscreenLabel() {
-          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          var inFs = isBrowserInFullscreen();
           btnFs.textContent = inFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+          syncUnlockOverlay();
         }
 
         function updateSoundLabel() {
@@ -1286,6 +1461,62 @@
           errorOverlayEl.classList.remove('visible');
         }
 
+        function restartPlaylistFromFirst() {
+          if (!activeConfig || !player) return;
+          clearTimeout(playlistFallbackTimer);
+          if (activeConfig.queue.length > 1) {
+            queueIndex = 0;
+            updateHudTrack();
+            player.loadVideoById({
+              videoId: activeConfig.queue[0],
+              startSeconds: activeConfig.startSeconds || 0,
+            });
+            resetIntervalSwitch();
+            return;
+          }
+          if (activeConfig.playlistId) {
+            try {
+              var plArr = typeof player.getPlaylist === 'function' ? player.getPlaylist() : null;
+              if (Array.isArray(plArr) && plArr.length === 1) {
+                player.seekTo(activeConfig.startSeconds || 0, true);
+                player.playVideo();
+              } else if (typeof player.playVideoAt === 'function') {
+                player.playVideoAt(0);
+              } else {
+                player.loadPlaylist({
+                  list: activeConfig.playlistId,
+                  listType: 'playlist',
+                  index: 0,
+                  startSeconds: activeConfig.startSeconds || 0,
+                });
+              }
+            } catch (e) {
+              try {
+                player.loadPlaylist({
+                  list: activeConfig.playlistId,
+                  listType: 'playlist',
+                  index: 0,
+                  startSeconds: activeConfig.startSeconds || 0,
+                });
+              } catch (err) {}
+            }
+            playlistFallbackTimer = setTimeout(function () {
+              try {
+                var st = player.getPlayerState();
+                if (st !== 1 && st !== 3) {
+                  player.loadPlaylist({
+                    list: activeConfig.playlistId,
+                    listType: 'playlist',
+                    index: 0,
+                    startSeconds: activeConfig.startSeconds || 0,
+                  });
+                }
+              } catch (e) {}
+            }, 900);
+            resetIntervalSwitch();
+          }
+        }
+
         function playNextInList() {
           if (!activeConfig || !player) return;
           hideError();
@@ -1294,7 +1525,8 @@
             if (queueIndex + 1 < activeConfig.queue.length) {
               queueIndex += 1;
             } else if (activeConfig.loop) {
-              queueIndex = 0;
+              restartPlaylistFromFirst();
+              return;
             } else {
               stopIntervalSwitch();
               return;
@@ -1304,9 +1536,6 @@
               videoId: activeConfig.queue[queueIndex],
               startSeconds: activeConfig.startSeconds || 0,
             });
-            try {
-              player.playVideo();
-            } catch (e) {}
             resetIntervalSwitch();
           } else if (activeConfig.playlistId) {
             try {
@@ -1314,12 +1543,24 @@
               var plIdx = typeof player.getPlaylistIndex === 'function' ? player.getPlaylistIndex() : -1;
               if (Array.isArray(plArr) && plArr.length > 0 && plIdx >= plArr.length - 1) {
                 if (activeConfig.loop) {
-                  player.playVideoAt(0);
+                  restartPlaylistFromFirst();
+                } else {
+                  stopIntervalSwitch();
                 }
-              } else {
-                player.nextVideo();
+                return;
               }
-              player.playVideo();
+              player.nextVideo();
+              playlistFallbackTimer = setTimeout(function () {
+                try {
+                  var curState = player.getPlayerState();
+                  var curIdx = player.getPlaylistIndex();
+                  if (curState === 0 || (curState !== 1 && curState !== 3 && curIdx === plIdx)) {
+                    if (activeConfig.loop) {
+                      restartPlaylistFromFirst();
+                    }
+                  }
+                } catch (e) {}
+              }, 750);
             } catch (e) {}
             resetIntervalSwitch();
           }
@@ -1367,6 +1608,7 @@
         function startPlayer(config) {
           activeConfig = config;
           queueIndex = 0;
+          unlockDismissed = false;
           hideError();
           destroyPlayer();
 
@@ -1375,6 +1617,7 @@
           updateHudTrack();
           if (config.showHud) revealHud();
           else hudEl.classList.add('hidden');
+          syncUnlockOverlay();
 
           var targetDiv = document.createElement('div');
           ytMountEl.appendChild(targetDiv);
@@ -1506,19 +1749,32 @@
                       } else if (config.playlistId) {
                         if (activeConfig && activeConfig.autoNext) {
                           var prevIndex = -1;
+                          var plArrEnd = null;
                           try {
                             prevIndex = event.target.getPlaylistIndex();
+                            plArrEnd = event.target.getPlaylist();
                           } catch (e) {}
+                          var isAtLastItem =
+                            Array.isArray(plArrEnd) && plArrEnd.length > 0 && prevIndex >= plArrEnd.length - 1;
                           clearTimeout(playlistFallbackTimer);
-                          playlistFallbackTimer = setTimeout(function () {
-                            try {
-                              var curState = event.target.getPlayerState();
-                              var curIndex = event.target.getPlaylistIndex();
-                              if (curState === 0 || (curState !== 1 && curState !== 3 && curIndex === prevIndex)) {
-                                playNextInList();
-                              }
-                            } catch (e) {}
-                          }, 650);
+                          playlistFallbackTimer = setTimeout(
+                            function () {
+                              try {
+                                var curState = event.target.getPlayerState();
+                                var curIndex = event.target.getPlaylistIndex();
+                                if (curState === 0 || (curState !== 1 && curState !== 3 && curIndex === prevIndex)) {
+                                  if (isAtLastItem) {
+                                    if (activeConfig.loop) {
+                                      restartPlaylistFromFirst();
+                                    }
+                                  } else {
+                                    playNextInList();
+                                  }
+                                }
+                              } catch (e) {}
+                            },
+                            isAtLastItem ? 300 : 650
+                          );
                         } else {
                           try {
                             event.target.pauseVideo();
@@ -1572,6 +1828,7 @@
           hideError();
           bodyEl.classList.remove('player-active');
           hudEl.classList.add('hidden');
+          if (unlockOverlayEl) unlockOverlayEl.classList.add('hidden');
           applyConfigToBuilder(cfgForForm);
         }
 
@@ -1652,7 +1909,12 @@
           } else {
             detectedListEl.textContent = 'Chưa có';
           }
-          shareUrlEl.textContent = buildShareUrlString(cfg);
+          var generatedUrl = buildShareUrlString(cfg);
+          shareUrlEl.textContent = generatedUrl;
+          if (kioskCmdEl) {
+            kioskCmdEl.textContent =
+              'chrome.exe --kiosk --autoplay-policy=no-user-gesture-required "' + generatedUrl + '"';
+          }
         }
 
         function launchFromBuilder() {
@@ -1732,10 +1994,26 @@
           }
         });
 
+        if (btnCopyKiosk && kioskCmdEl) {
+          btnCopyKiosk.addEventListener('click', function () {
+            var cmd = kioskCmdEl.textContent;
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+              navigator.clipboard.writeText(cmd).then(function () {
+                btnCopyKiosk.textContent = 'Đã sao chép lệnh Kiosk';
+                setTimeout(function () {
+                  btnCopyKiosk.textContent = 'Sao chép lệnh Kiosk (F11 tự động)';
+                }, 1800);
+              });
+            }
+          });
+        }
+
         btnDownloadSelf.addEventListener('click', function () {
           var clone = document.documentElement.cloneNode(true);
           var cloneBody = clone.querySelector('body');
           if (cloneBody) cloneBody.classList.remove('player-active');
+          var cloneUnlock = clone.querySelector('#unlock-overlay');
+          if (cloneUnlock) cloneUnlock.classList.add('hidden');
           var viteScripts = clone.querySelectorAll('script[src*="@vite"]');
           for (var k = 0; k < viteScripts.length; k++) {
             viteScripts[k].parentNode.removeChild(viteScripts[k]);
@@ -1752,11 +2030,34 @@
           URL.revokeObjectURL(url);
         });
 
+        // Unlock Overlay Click/Tap (synchronous trusted user gesture over cross-origin iframe)
+        if (unlockDismissBtn) {
+          unlockDismissBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            unlockDismissed = true;
+            syncUnlockOverlay();
+          });
+        }
+
+        if (unlockOverlayEl) {
+          unlockOverlayEl.addEventListener('click', function () {
+            onFirstInteractionUnlock();
+          });
+        }
+
+        if (unlockGoBtn) {
+          unlockGoBtn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            onFirstInteractionUnlock();
+          });
+        }
+
         // Player HUD Events
         playerStageEl.addEventListener('mousemove', revealHud, { passive: true });
         playerStageEl.addEventListener('touchstart', revealHud, { passive: true });
         document.addEventListener('fullscreenchange', updateFullscreenLabel);
         document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
+        window.addEventListener('resize', updateFullscreenLabel);
 
         btnPlay.addEventListener('click', function () {
           if (!player) return;
@@ -1816,8 +2117,23 @@
         });
 
         btnFs.addEventListener('click', function () {
-          if (document.fullscreenElement) {
-            document.exitFullscreen().catch(function () {});
+          var domFsEl =
+            document.fullscreenElement ||
+            document.webkitFullscreenElement ||
+            document.mozFullScreenElement ||
+            document.msFullscreenElement;
+          if (domFsEl) {
+            var exitFn =
+              document.exitFullscreen ||
+              document.webkitExitFullscreen ||
+              document.mozCancelFullScreen ||
+              document.msExitFullscreen;
+            if (exitFn) {
+              try {
+                var exitRes = exitFn.call(document);
+                if (exitRes && typeof exitRes.catch === 'function') exitRes.catch(function () {});
+              } catch (e) {}
+            }
           } else {
             tryFullscreen();
           }

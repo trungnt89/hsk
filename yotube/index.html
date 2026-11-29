@@ -1073,6 +1073,8 @@
         var lastMouseX = null;
         var lastMouseY = null;
         var watchdogTimer = null;
+        var volumeEnsureTimer = null;
+        var volumeEnsureTimer2 = null;
         var playlistFallbackTimer = null;
         var captionTimer = null;
         var intervalTickTimer = null;
@@ -1084,6 +1086,8 @@
         var activeSingleReplayLimit = DEFAULT_SINGLE_REPLAY_LIMIT;
         var lastSingleEndedAt = 0;
         var isMutedState = false;
+        var userExplicitlyMuted = false;
+        var autoplayMutedFallback = false;
         var isPlayingState = true;
         var hudHiddenByUser = false;
 
@@ -1641,65 +1645,105 @@
           return false;
         }
 
+        function canAutoMaxVolume() {
+          return Boolean(activeConfig && activeConfig.mute !== 'muted' && !userExplicitlyMuted);
+        }
+
         function applyFullVolume(p) {
-          if (!p) return;
+          if (!p || !canAutoMaxVolume()) return;
           try {
-            p.unMute();
-            p.setVolume(100);
+            if (typeof p.unMute === 'function') p.unMute();
+            if (typeof p.setVolume === 'function') p.setVolume(100);
             isMutedState = false;
+            autoplayMutedFallback = false;
           } catch (e) {}
         }
 
+        function scheduleVolumeEnsure(p) {
+          clearTimeout(volumeEnsureTimer);
+          clearTimeout(volumeEnsureTimer2);
+          if (!p || !canAutoMaxVolume()) return;
+          var runCheck = function () {
+            if (!p || p !== player || !canAutoMaxVolume() || autoplayMutedFallback) return;
+            try {
+              var mutedNow = typeof p.isMuted === 'function' ? p.isMuted() : false;
+              var volNow = typeof p.getVolume === 'function' ? p.getVolume() : 100;
+              if (mutedNow || volNow < 100) {
+                if (typeof p.unMute === 'function') p.unMute();
+                if (typeof p.setVolume === 'function') p.setVolume(100);
+                isMutedState = false;
+              }
+            } catch (e) {}
+          };
+          volumeEnsureTimer = setTimeout(runCheck, 220);
+          volumeEnsureTimer2 = setTimeout(runCheck, 900);
+        }
+
         function onFirstInteractionUnlock(e) {
-          if (
+          var isUiClick = Boolean(
             e &&
-            e.target &&
-            ((sideRailEl && sideRailEl.contains(e.target)) ||
-              (hudStatusEl && hudStatusEl.contains(e.target)) ||
-              (offOverlayEl && offOverlayEl.contains(e.target)) ||
-              (playlistDrawerEl && playlistDrawerEl.contains(e.target)) ||
-              (settingsModalEl && settingsModalEl.contains(e.target)) ||
-              (errorOverlayEl && errorOverlayEl.contains(e.target)))
-          ) {
-            return;
-          }
+              e.target &&
+              ((sideRailEl && sideRailEl.contains(e.target)) ||
+                (hudStatusEl && hudStatusEl.contains(e.target)) ||
+                (offOverlayEl && offOverlayEl.contains(e.target)) ||
+                (playlistDrawerEl && playlistDrawerEl.contains(e.target)) ||
+                (settingsModalEl && settingsModalEl.contains(e.target)) ||
+                (errorOverlayEl && errorOverlayEl.contains(e.target)))
+          );
           if (e && e.type === 'keydown') {
             if (e.key === 'Escape') return;
+            if (e.key && e.key.toLowerCase() === 'm') return;
             if (e.key === 'F11') {
               setTimeout(function () {
-                if (activeConfig && activeConfig.mute !== 'muted' && player) {
+                if (canAutoMaxVolume() && player) {
                   applyFullVolume(player);
+                  scheduleVolumeEnsure(player);
                 }
                 updateFullscreenLabel();
               }, 120);
               return;
             }
           }
+          if (canAutoMaxVolume() && player && (isMutedState || autoplayMutedFallback)) {
+            autoplayMutedFallback = false;
+            applyFullVolume(player);
+            scheduleVolumeEnsure(player);
+          }
+          if (isUiClick) {
+            return;
+          }
           disarmUnlockGesture();
           if (!bodyEl.classList.contains('player-active')) return;
           tryFullscreen();
-          if (activeConfig && activeConfig.mute !== 'muted' && player) {
+          if (canAutoMaxVolume() && player) {
+            autoplayMutedFallback = false;
             applyFullVolume(player);
+            scheduleVolumeEnsure(player);
           }
           try {
             if (player && typeof player.playVideo === 'function') {
               player.playVideo();
             }
           } catch (err) {}
+          revealHud();
         }
 
         function disarmUnlockGesture() {
           if (!pendingGesture) return;
           pendingGesture = false;
+          window.removeEventListener('pointerdown', onFirstInteractionUnlock, true);
+          window.removeEventListener('touchstart', onFirstInteractionUnlock, true);
           window.removeEventListener('click', onFirstInteractionUnlock, true);
           window.removeEventListener('keydown', onFirstInteractionUnlock, true);
         }
 
         function armUnlockGesture() {
           var inFs = isBrowserInFullscreen();
-          var needsSound = Boolean(activeConfig && activeConfig.mute !== 'muted' && isMutedState);
+          var needsSound = Boolean(canAutoMaxVolume() && (isMutedState || autoplayMutedFallback));
           if (pendingGesture || (inFs && !needsSound)) return;
           pendingGesture = true;
+          window.addEventListener('pointerdown', onFirstInteractionUnlock, { capture: true, passive: true });
+          window.addEventListener('touchstart', onFirstInteractionUnlock, { capture: true, passive: true });
           window.addEventListener('click', onFirstInteractionUnlock, { capture: true, passive: true });
           window.addEventListener('keydown', onFirstInteractionUnlock, { capture: true, passive: true });
         }
@@ -2038,7 +2082,9 @@
               startSeconds: activeConfig.startSeconds || 0,
             });
             try {
+              applyFullVolume(player);
               player.playVideo();
+              scheduleVolumeEnsure(player);
             } catch (e) {}
             disableCaptions(player);
             resetIntervalSwitch();
@@ -2054,7 +2100,9 @@
                   startSeconds: activeConfig.startSeconds || 0,
                 });
               }
+              applyFullVolume(player);
               player.playVideo();
+              scheduleVolumeEnsure(player);
             } catch (e) {}
             disableCaptions(player);
             resetIntervalSwitch();
@@ -2138,7 +2186,13 @@
             hudStatusEl.classList.remove('hidden');
             hudStatusEl.classList.remove('idle');
           }
-          if (mouseSensorEl) mouseSensorEl.classList.add('passthrough');
+          if (mouseSensorEl) {
+            if (autoplayMutedFallback && canAutoMaxVolume()) {
+              mouseSensorEl.classList.remove('passthrough');
+            } else {
+              mouseSensorEl.classList.add('passthrough');
+            }
+          }
           playerStageEl.style.cursor = 'default';
           clearTimeout(sensorRearmTimer);
           clearTimeout(hideHudTimer);
@@ -2191,6 +2245,8 @@
               videoId: activeConfig.queue[0],
               startSeconds: activeConfig.startSeconds || 0,
             });
+            applyFullVolume(player);
+            scheduleVolumeEnsure(player);
             resetIntervalSwitch();
             return;
           }
@@ -2210,6 +2266,8 @@
                   startSeconds: activeConfig.startSeconds || 0,
                 });
               }
+              applyFullVolume(player);
+              scheduleVolumeEnsure(player);
             } catch (e) {
               try {
                 player.loadPlaylist({
@@ -2218,6 +2276,8 @@
                   index: 0,
                   startSeconds: activeConfig.startSeconds || 0,
                 });
+                applyFullVolume(player);
+                scheduleVolumeEnsure(player);
               } catch (err) {}
             }
             playlistFallbackTimer = setTimeout(function () {
@@ -2230,6 +2290,7 @@
                     index: 0,
                     startSeconds: activeConfig.startSeconds || 0,
                   });
+                  applyFullVolume(player);
                 }
               } catch (e) {}
             }, 900);
@@ -2256,6 +2317,8 @@
               videoId: activeConfig.queue[queueIndex],
               startSeconds: activeConfig.startSeconds || 0,
             });
+            applyFullVolume(player);
+            scheduleVolumeEnsure(player);
             resetIntervalSwitch();
           } else if (activeConfig.playlistId) {
             try {
@@ -2270,6 +2333,8 @@
                 return;
               }
               player.nextVideo();
+              applyFullVolume(player);
+              scheduleVolumeEnsure(player);
               playlistFallbackTimer = setTimeout(function () {
                 try {
                   var curState = player.getPlayerState();
@@ -2298,13 +2363,17 @@
               startSeconds: activeConfig.startSeconds || 0,
             });
             try {
+              applyFullVolume(player);
               player.playVideo();
+              scheduleVolumeEnsure(player);
             } catch (e) {}
             resetIntervalSwitch();
           } else if (activeConfig.playlistId) {
             try {
               player.previousVideo();
+              applyFullVolume(player);
               player.playVideo();
+              scheduleVolumeEnsure(player);
             } catch (e) {}
             resetIntervalSwitch();
           }
@@ -2329,6 +2398,8 @@
         function destroyPlayer() {
           disarmUnlockGesture();
           clearTimeout(watchdogTimer);
+          clearTimeout(volumeEnsureTimer);
+          clearTimeout(volumeEnsureTimer2);
           clearTimeout(sensorRearmTimer);
           clearTimeout(hideHudTimer);
           clearTimeout(playlistFallbackTimer);
@@ -2350,6 +2421,9 @@
           singleVideoPlayCount = 0;
           lastSingleEndedAt = 0;
           hudHiddenByUser = false;
+          userExplicitlyMuted = config.mute === 'muted';
+          isMutedState = config.mute === 'muted';
+          autoplayMutedFallback = false;
           closePlaylistDrawer();
           if (settingsModalEl) settingsModalEl.classList.remove('open');
           if (btnRailConfig) btnRailConfig.classList.remove('active');
@@ -2447,7 +2521,7 @@
                       } catch (e) {}
                     }
 
-                    if (config.mute !== 'muted') {
+                    if (canAutoMaxVolume()) {
                       applyFullVolume(event.target);
                     }
 
@@ -2455,12 +2529,16 @@
                       event.target.playVideo();
                     } catch (e) {}
 
+                    if (canAutoMaxVolume()) {
+                      applyFullVolume(event.target);
+                    }
+
                     updateHudTrack();
                     captureCurrentPlayerVideoTitle(event.target);
                     prefetchPlaylistTitles();
                     resetIntervalSwitch();
 
-                    if (config.mute !== 'muted') {
+                    if (canAutoMaxVolume()) {
                       watchdogTimer = setTimeout(function () {
                         try {
                           var st = event.target.getPlayerState();
@@ -2468,11 +2546,14 @@
                             event.target.mute();
                             event.target.playVideo();
                             isMutedState = true;
+                            autoplayMutedFallback = true;
                             isPlayingState = true;
                             armUnlockGesture();
                             revealHud();
                           } else {
+                            autoplayMutedFallback = false;
                             applyFullVolume(event.target);
+                            scheduleVolumeEnsure(event.target);
                           }
                         } catch (e) {}
                       }, 460);
@@ -2498,6 +2579,10 @@
                       disableCaptions(event.target);
                     }
 
+                    if (state === 3 && canAutoMaxVolume() && !autoplayMutedFallback) {
+                      applyFullVolume(event.target);
+                    }
+
                     if (state === 1) {
                       clearTimeout(playlistFallbackTimer);
                       clearTimeout(captionTimer);
@@ -2505,10 +2590,13 @@
                         disableCaptions(event.target);
                       }, 350);
                       tryFullscreen();
-                      if (activeConfig && activeConfig.mute !== 'muted' && !isMutedState) {
-                        try {
-                          event.target.setVolume(100);
-                        } catch (e) {}
+                      if (canAutoMaxVolume()) {
+                        if (!autoplayMutedFallback) {
+                          applyFullVolume(event.target);
+                          scheduleVolumeEnsure(event.target);
+                        } else if (isMutedState) {
+                          armUnlockGesture();
+                        }
                       }
                       if (activeConfig && activeConfig.autoNext && activeConfig.intervalSeconds > 0 && !intervalTickTimer) {
                         resetIntervalSwitch();
@@ -2570,7 +2658,9 @@
                         if (config.loop || activeSingleReplayLimit > 0) {
                           try {
                             event.target.seekTo(config.startSeconds || 0, true);
+                            applyFullVolume(event.target);
                             event.target.playVideo();
+                            scheduleVolumeEnsure(event.target);
                           } catch (e) {}
                         }
                       }
@@ -3117,10 +3207,12 @@
             if (player) {
               try {
                 if (player.isMuted()) {
-                  player.unMute();
-                  player.setVolume(100);
-                  isMutedState = false;
+                  userExplicitlyMuted = false;
+                  autoplayMutedFallback = false;
+                  applyFullVolume(player);
+                  scheduleVolumeEnsure(player);
                 } else {
+                  userExplicitlyMuted = true;
                   player.mute();
                   isMutedState = true;
                 }
@@ -3135,6 +3227,11 @@
                   player.pauseVideo();
                   isPlayingState = false;
                 } else {
+                  if (canAutoMaxVolume()) {
+                    autoplayMutedFallback = false;
+                    applyFullVolume(player);
+                    scheduleVolumeEnsure(player);
+                  }
                   player.playVideo();
                   isPlayingState = true;
                 }

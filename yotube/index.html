@@ -2670,7 +2670,6 @@
           if (settingsModalEl) settingsModalEl.classList.remove('open');
           if (btnRailConfig) btnRailConfig.classList.remove('active');
           bodyEl.classList.remove('setup-only');
-          exitDomFullscreen();
           destroyPlayer();
           hideError();
           loadingOverlayEl.classList.add('hidden');
@@ -2683,9 +2682,15 @@
           }
           if (btnOffResume) btnOffResume.textContent = 'Phát lại';
           if (offOverlayEl) offOverlayEl.classList.add('visible');
-          try {
-            if (window.opener) window.close();
-          } catch (e) {}
+          exitDomFullscreen();
+          tryCloseOldWindow();
+          setTimeout(function () {
+            if (!window.closed) {
+              try {
+                window.close();
+              } catch (e) {}
+            }
+          }, 220);
         }
 
         function openBuilder() {

@@ -1027,15 +1027,59 @@
           return ytApiPromise;
         }
 
+        var pendingFsGesture = false;
+
+        function onFirstInteractionForFullscreen() {
+          disarmFullscreenGesture();
+          if (bodyEl.classList.contains('player-active')) {
+            tryFullscreen();
+          }
+        }
+
+        function disarmFullscreenGesture() {
+          if (!pendingFsGesture) return;
+          pendingFsGesture = false;
+          window.removeEventListener('pointerdown', onFirstInteractionForFullscreen, true);
+          window.removeEventListener('keydown', onFirstInteractionForFullscreen, true);
+        }
+
+        function armFullscreenGesture() {
+          if (pendingFsGesture || document.fullscreenElement) return;
+          pendingFsGesture = true;
+          window.addEventListener('pointerdown', onFirstInteractionForFullscreen, { capture: true, passive: true });
+          window.addEventListener('keydown', onFirstInteractionForFullscreen, { capture: true, passive: true });
+        }
+
         function tryFullscreen() {
-          var target = playerStageEl || document.documentElement;
-          if (!document.fullscreenElement && target.requestFullscreen) {
-            target.requestFullscreen().catch(function () {});
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            disarmFullscreenGesture();
+            return;
+          }
+          var stageVisible = bodyEl.classList.contains('player-active') && playerStageEl;
+          var target = stageVisible ? playerStageEl : document.documentElement;
+          var req = target.requestFullscreen || target.webkitRequestFullscreen;
+          if (req) {
+            try {
+              var res = req.call(target);
+              if (res && typeof res.then === 'function') {
+                res
+                  .then(function () {
+                    disarmFullscreenGesture();
+                    updateFullscreenLabel();
+                  })
+                  .catch(function () {
+                    armFullscreenGesture();
+                  });
+              }
+            } catch (e) {
+              armFullscreenGesture();
+            }
           }
         }
 
         function updateFullscreenLabel() {
-          btnFs.textContent = document.fullscreenElement ? 'Thoát toàn màn hình' : 'Toàn màn hình';
+          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          btnFs.textContent = inFs ? 'Thoát toàn màn hình' : 'Toàn màn hình';
         }
 
         function updateSoundLabel() {
@@ -1220,6 +1264,7 @@
         }
 
         function destroyPlayer() {
+          disarmFullscreenGesture();
           clearTimeout(watchdogTimer);
           clearTimeout(hideHudTimer);
           clearTimeout(playlistFallbackTimer);
@@ -1292,6 +1337,14 @@
                 events: {
                   onReady: function (event) {
                     loadingOverlayEl.classList.add('hidden');
+                    try {
+                      var iframe = event.target.getIframe();
+                      if (iframe) {
+                        iframe.setAttribute('allow', 'autoplay; fullscreen; encrypted-media; picture-in-picture');
+                        iframe.setAttribute('allowfullscreen', '');
+                      }
+                    } catch (e) {}
+
                     tryFullscreen();
 
                     if (config.playlistId) {
@@ -1344,6 +1397,7 @@
 
                     if (state === 1) {
                       clearTimeout(playlistFallbackTimer);
+                      tryFullscreen();
                       if (activeConfig && activeConfig.autoNext && activeConfig.intervalSeconds > 0 && !intervalTickTimer) {
                         resetIntervalSwitch();
                       }
@@ -1520,6 +1574,7 @@
               window.history.pushState({}, '', urlStr.slice(qIdx));
             }
           } catch (e) {}
+          bodyEl.classList.add('player-active');
           tryFullscreen();
           startPlayer(cfg);
         }
@@ -1594,6 +1649,7 @@
         playerStageEl.addEventListener('mousemove', revealHud, { passive: true });
         playerStageEl.addEventListener('touchstart', revealHud, { passive: true });
         document.addEventListener('fullscreenchange', updateFullscreenLabel);
+        document.addEventListener('webkitfullscreenchange', updateFullscreenLabel);
 
         btnPlay.addEventListener('click', function () {
           if (!player) return;
@@ -1605,6 +1661,7 @@
             } else {
               player.playVideo();
               isPlayingState = true;
+              tryFullscreen();
             }
             updatePlayLabel();
           } catch (e) {}

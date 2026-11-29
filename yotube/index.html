@@ -699,7 +699,9 @@
             <div class="btn-row">
               <button id="btn-launch" class="btn btn-primary" type="button">Phát toàn màn hình ngay</button>
               <button id="btn-copy" class="btn" type="button">Sao chép URL</button>
+              <button id="btn-save-default" class="btn" type="button">Lưu làm mặc định</button>
             </div>
+            <p id="default-status" class="hint"></p>
 
             <div style="border-top: 1px solid var(--border); padding-top: 16px; display: grid; gap: 10px">
               <div class="hint">
@@ -792,6 +794,20 @@
       (function () {
         var VIDEO_RE = /^[a-zA-Z0-9_-]{11}$/;
         var PLAYLIST_RE = /^(PL|UU|LL|FL|RD|OLAK5uy_|LP)[a-zA-Z0-9_-]{8,}$/;
+        var STORAGE_KEY = 'cinelink_default_config_v1';
+        var BUILTIN_DEFAULT_CONFIG = {
+          videoId: 'ZeRq4dNWu68',
+          playlistId: 'PLd0ML8BEj8uG0HlpnpAPs4K1q2BPiBhXr',
+          queue: [],
+          loop: true,
+          autoNext: true,
+          intervalSeconds: 0,
+          mute: 'auto',
+          controls: true,
+          nocookie: true,
+          showHud: true,
+          startSeconds: 0,
+        };
 
         var ytApiPromise = null;
         var player = null;
@@ -804,7 +820,7 @@
         var intervalRemaining = 0;
         var isMutedState = false;
         var isPlayingState = true;
-        var builderMode = 'video';
+        var builderMode = 'list';
 
         var bodyEl = document.body;
         var playerStageEl = document.getElementById('player-stage');
@@ -843,8 +859,59 @@
         var btnLaunch = document.getElementById('btn-launch');
         var topLaunchBtn = document.getElementById('top-launch-btn');
         var btnCopy = document.getElementById('btn-copy');
+        var btnSaveDefault = document.getElementById('btn-save-default');
+        var defaultStatusEl = document.getElementById('default-status');
         var btnSample = document.getElementById('btn-sample');
         var btnDownloadSelf = document.getElementById('btn-download-self');
+
+        function cloneDefaultConfig() {
+          return JSON.parse(JSON.stringify(BUILTIN_DEFAULT_CONFIG));
+        }
+
+        function getSavedDefaultConfig() {
+          try {
+            var raw = localStorage.getItem(STORAGE_KEY);
+            if (raw) {
+              var parsed = JSON.parse(raw);
+              if (parsed && (parsed.videoId || parsed.playlistId || (Array.isArray(parsed.queue) && parsed.queue.length > 0))) {
+                return parsed;
+              }
+            }
+          } catch (e) {}
+          return cloneDefaultConfig();
+        }
+
+        function applyConfigToBuilder(cfg) {
+          var targetCfg = cfg || getSavedDefaultConfig();
+          if (targetCfg.queue && targetCfg.queue.length > 0) {
+            setBuilderMode('list');
+            inputList.value = targetCfg.queue.join(', ');
+          } else if (targetCfg.playlistId) {
+            setBuilderMode('list');
+            inputList.value = targetCfg.videoId
+              ? 'https://www.youtube.com/watch?v=' + targetCfg.videoId + '&list=' + targetCfg.playlistId
+              : 'https://www.youtube.com/playlist?list=' + targetCfg.playlistId;
+          } else if (targetCfg.videoId) {
+            setBuilderMode('video');
+            inputVideo.value = targetCfg.videoId;
+          }
+          optAutoNext.checked = targetCfg.autoNext !== false;
+          optLoop.checked = targetCfg.loop !== false;
+          optNocookie.checked = targetCfg.nocookie !== false;
+          optControls.checked = targetCfg.controls !== false;
+          optMute.checked = targetCfg.mute === 'muted';
+          optInterval.value = String(targetCfg.intervalSeconds || 0);
+          syncBuilderShareUrl();
+        }
+
+        function setBuilderMode(mode) {
+          builderMode = mode;
+          for (var j = 0; j < segButtons.length; j++) {
+            segButtons[j].classList.toggle('active', segButtons[j].getAttribute('data-mode') === mode);
+          }
+          fieldVideo.style.display = mode === 'video' ? 'grid' : 'none';
+          fieldList.style.display = mode === 'list' ? 'grid' : 'none';
+        }
 
         function extractVideoId(raw) {
           if (!raw) return '';
@@ -1497,6 +1564,7 @@
         }
 
         function openBuilder() {
+          var cfgForForm = activeConfig || getSavedDefaultConfig();
           if (document.fullscreenElement) {
             document.exitFullscreen().catch(function () {});
           }
@@ -1504,7 +1572,7 @@
           hideError();
           bodyEl.classList.remove('player-active');
           hudEl.classList.add('hidden');
-          syncBuilderShareUrl();
+          applyConfigToBuilder(cfgForForm);
         }
 
         // Builder logic
@@ -1610,13 +1678,8 @@
         // Event bindings
         for (var i = 0; i < segButtons.length; i++) {
           segButtons[i].addEventListener('click', function () {
-            builderMode = this.getAttribute('data-mode');
-            for (var j = 0; j < segButtons.length; j++) {
-              segButtons[j].classList.toggle('active', segButtons[j] === this);
-            }
-            fieldVideo.style.display = builderMode === 'video' ? 'grid' : 'none';
-            fieldList.style.display = builderMode === 'list' ? 'grid' : 'none';
             formErrorEl.style.display = 'none';
+            setBuilderMode(this.getAttribute('data-mode'));
             syncBuilderShareUrl();
           });
         }
@@ -1633,7 +1696,7 @@
           if (builderMode === 'video') {
             inputVideo.value = 'YE7VzlLtp-4';
           } else {
-            inputList.value = 'YE7VzlLtp-4, eRsGyueVLvQ, aqz-KE-bpKQ';
+            inputList.value = 'https://www.youtube.com/watch?v=ZeRq4dNWu68&list=PLd0ML8BEj8uG0HlpnpAPs4K1q2BPiBhXr';
           }
           syncBuilderShareUrl();
         });
@@ -1650,6 +1713,22 @@
                 btnCopy.textContent = 'Sao chép URL';
               }, 1800);
             });
+          }
+        });
+
+        btnSaveDefault.addEventListener('click', function () {
+          var cfg = buildConfigFromBuilder();
+          if (!cfg.videoId && !cfg.playlistId && cfg.queue.length === 0) {
+            formErrorEl.style.display = 'block';
+            formErrorEl.textContent = 'Vui lòng nhập Video ID hoặc List hợp lệ trước khi lưu mặc định.';
+            return;
+          }
+          formErrorEl.style.display = 'none';
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+            defaultStatusEl.textContent = 'Đã lưu làm danh sách mặc định khi mở trang.';
+          } catch (e) {
+            defaultStatusEl.textContent = 'Không thể ghi localStorage trên trình duyệt này.';
           }
         });
 
@@ -1774,19 +1853,24 @@
         });
 
         window.addEventListener('popstate', function () {
-          var parsed = parseConfigFromUrl();
-          if (parsed) startPlayer(parsed);
-          else openBuilder();
+          var searchParams = new URLSearchParams(window.location.search);
+          if (searchParams.get('setup') === '1' || searchParams.get('config') === '1') {
+            openBuilder();
+            return;
+          }
+          var parsed = parseConfigFromUrl() || getSavedDefaultConfig();
+          startPlayer(parsed);
         });
 
-        // Boot: auto-launch immediately if URL parameters exist
-        var initial = parseConfigFromUrl();
-        if (initial) {
+        // Boot: auto-launch URL config or saved default playlist immediately
+        var bootParams = new URLSearchParams(window.location.search);
+        if (bootParams.get('setup') === '1' || bootParams.get('config') === '1') {
+          openBuilder();
+        } else {
+          var initial = parseConfigFromUrl() || getSavedDefaultConfig();
           bodyEl.classList.add('player-active');
           tryFullscreen();
           startPlayer(initial);
-        } else {
-          syncBuilderShareUrl();
         }
       })();
     </script>

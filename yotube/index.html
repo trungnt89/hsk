@@ -1027,32 +1027,49 @@
           return ytApiPromise;
         }
 
-        var pendingFsGesture = false;
+        var pendingGesture = false;
 
-        function onFirstInteractionForFullscreen() {
-          disarmFullscreenGesture();
-          if (bodyEl.classList.contains('player-active')) {
-            tryFullscreen();
+        function applyFullVolume(p) {
+          if (!p) return;
+          try {
+            p.unMute();
+            p.setVolume(100);
+            isMutedState = false;
+            updateSoundLabel();
+          } catch (e) {}
+        }
+
+        function onFirstInteractionUnlock() {
+          disarmUnlockGesture();
+          if (!bodyEl.classList.contains('player-active')) return;
+          tryFullscreen();
+          if (activeConfig && activeConfig.mute !== 'muted' && player) {
+            applyFullVolume(player);
           }
         }
 
-        function disarmFullscreenGesture() {
-          if (!pendingFsGesture) return;
-          pendingFsGesture = false;
-          window.removeEventListener('pointerdown', onFirstInteractionForFullscreen, true);
-          window.removeEventListener('keydown', onFirstInteractionForFullscreen, true);
+        function disarmUnlockGesture() {
+          if (!pendingGesture) return;
+          pendingGesture = false;
+          window.removeEventListener('pointerdown', onFirstInteractionUnlock, true);
+          window.removeEventListener('keydown', onFirstInteractionUnlock, true);
         }
 
-        function armFullscreenGesture() {
-          if (pendingFsGesture || document.fullscreenElement) return;
-          pendingFsGesture = true;
-          window.addEventListener('pointerdown', onFirstInteractionForFullscreen, { capture: true, passive: true });
-          window.addEventListener('keydown', onFirstInteractionForFullscreen, { capture: true, passive: true });
+        function armUnlockGesture() {
+          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          var needsSound = Boolean(activeConfig && activeConfig.mute !== 'muted' && isMutedState);
+          if (pendingGesture || (inFs && !needsSound)) return;
+          pendingGesture = true;
+          window.addEventListener('pointerdown', onFirstInteractionUnlock, { capture: true, passive: true });
+          window.addEventListener('keydown', onFirstInteractionUnlock, { capture: true, passive: true });
         }
 
         function tryFullscreen() {
-          if (document.fullscreenElement || document.webkitFullscreenElement) {
-            disarmFullscreenGesture();
+          var inFs = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          if (inFs) {
+            if (!activeConfig || activeConfig.mute === 'muted' || !isMutedState) {
+              disarmUnlockGesture();
+            }
             return;
           }
           var stageVisible = bodyEl.classList.contains('player-active') && playerStageEl;
@@ -1064,15 +1081,17 @@
               if (res && typeof res.then === 'function') {
                 res
                   .then(function () {
-                    disarmFullscreenGesture();
                     updateFullscreenLabel();
+                    if (!activeConfig || activeConfig.mute === 'muted' || !isMutedState) {
+                      disarmUnlockGesture();
+                    }
                   })
                   .catch(function () {
-                    armFullscreenGesture();
+                    armUnlockGesture();
                   });
               }
             } catch (e) {
-              armFullscreenGesture();
+              armUnlockGesture();
             }
           }
         }
@@ -1264,7 +1283,7 @@
         }
 
         function destroyPlayer() {
-          disarmFullscreenGesture();
+          disarmUnlockGesture();
           clearTimeout(watchdogTimer);
           clearTimeout(hideHudTimer);
           clearTimeout(playlistFallbackTimer);
@@ -1354,6 +1373,10 @@
                       } catch (e) {}
                     }
 
+                    if (config.mute !== 'muted') {
+                      applyFullVolume(event.target);
+                    }
+
                     try {
                       event.target.playVideo();
                     } catch (e) {}
@@ -1372,10 +1395,10 @@
                             isPlayingState = true;
                             updateSoundLabel();
                             updatePlayLabel();
+                            armUnlockGesture();
                             revealHud();
                           } else {
-                            isMutedState = event.target.isMuted();
-                            updateSoundLabel();
+                            applyFullVolume(event.target);
                           }
                         } catch (e) {}
                       }, 460);
@@ -1398,6 +1421,11 @@
                     if (state === 1) {
                       clearTimeout(playlistFallbackTimer);
                       tryFullscreen();
+                      if (activeConfig && activeConfig.mute !== 'muted' && !isMutedState) {
+                        try {
+                          event.target.setVolume(100);
+                        } catch (e) {}
+                      }
                       if (activeConfig && activeConfig.autoNext && activeConfig.intervalSeconds > 0 && !intervalTickTimer) {
                         resetIntervalSwitch();
                       }
@@ -1754,6 +1782,8 @@
         // Boot: auto-launch immediately if URL parameters exist
         var initial = parseConfigFromUrl();
         if (initial) {
+          bodyEl.classList.add('player-active');
+          tryFullscreen();
           startPlayer(initial);
         } else {
           syncBuilderShareUrl();

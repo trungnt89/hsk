@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { GoogleGenAI } from '@google/genai';
+import * as util from './com/sheet.js';
 
 const GEMINI_MODEL = 'gemini-4-hydrogen';
 const DEEPSEEK_MODEL = 'deepseek-chat';
@@ -16,7 +17,7 @@ function isAuthorized(req) {
 }
 
 function normalizeAiProvider(raw) {
-  const val = String(raw ?? 'gemini').trim().toLowerCase();
+  const val = String(raw ?? 'deepseek').trim().toLowerCase();
   if (val === 'gemini' || val === 'gemine') return 'gemini';
   if (val === 'deepseek') return 'deepseek';
   return null;
@@ -109,11 +110,20 @@ export default async function handler(req, res) {
     return res.status(200).end();
   }
 
+  const reqId = crypto.randomBytes(4).toString('hex');
+  const startedAt = Date.now();
+
   if (req.method !== 'POST' && req.method !== 'GET') {
+    const errMsg = `[${reqId}] Error: Method ${req.method} not allowed`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(405).json({ success: false, error: `Method ${req.method} not allowed` });
   }
 
   if (!isAuthorized(req)) {
+    const errMsg = `[${reqId}] Error: Unauthorized`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(401).json({ success: false, error: 'Unauthorized' });
   }
 
@@ -121,7 +131,10 @@ export default async function handler(req, res) {
   if (typeof body === 'string') {
     try {
       body = body.trim() ? JSON.parse(body) : {};
-    } catch {
+    } catch (parseErr) {
+      const errMsg = `[${reqId}] Error: Invalid JSON in request body - ${parseErr.message}`;
+      console.error(`[api/ai]${errMsg}`);
+      await writeLog(errMsg);
       return res.status(400).json({ success: false, error: 'Invalid JSON in request body' });
     }
   }
@@ -134,14 +147,23 @@ export default async function handler(req, res) {
   const prompt = typeof rawPrompt === 'string' ? rawPrompt.trim() : '';
 
   if (!prompt) {
+    const errMsg = `[${reqId}] Error: Missing required field: prompt`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(400).json({ success: false, error: 'Missing required field: prompt' });
   }
   if (prompt.length > 100000) {
+    const errMsg = `[${reqId}] Error: Prompt exceeds maximum length (${prompt.length} chars)`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(400).json({ success: false, error: 'Prompt exceeds maximum length (100000 chars)' });
   }
 
-  const provider = normalizeAiProvider(params.ai ?? params.provider ?? 'gemini');
+  const provider = normalizeAiProvider(params.ai ?? params.provider ?? 'deepseek');
   if (!provider) {
+    const errMsg = `[${reqId}] Error: Invalid ai parameter (${String(params.ai ?? params.provider)})`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(400).json({
       success: false,
       error: "Invalid ai parameter. Supported values: 'deepseek', 'gemini'",
@@ -151,25 +173,47 @@ export default async function handler(req, res) {
   const rawSystem = params.systemInstruction ?? params.system;
   const systemInstruction = typeof rawSystem === 'string' && rawSystem.trim() ? rawSystem.trim() : '';
   if (systemInstruction.length > 20000) {
+    const errMsg = `[${reqId}] Error: systemInstruction exceeds maximum length (${systemInstruction.length} chars)`;
+    console.error(`[api/ai]${errMsg}`);
+    await writeLog(errMsg);
     return res.status(400).json({ success: false, error: 'systemInstruction exceeds maximum length' });
   }
 
   const enableFallback = params.fallback === true || String(params.fallback).toLowerCase() === 'true';
+
+  const reqLog = `[${reqId}] Request | ai=${provider} | fallback=${enableFallback} | system=${systemInstruction || '(none)'}\nPrompt:\n${prompt}`;
+  console.log(`[api/ai]${reqLog}`);
+  await writeLog(reqLog);
+
   const invoke = (target) => (target === 'deepseek'
     ? callDeepSeek(prompt, systemInstruction)
     : callGemini(prompt, systemInstruction));
 
   try {
     const output = await invoke(provider);
+    const ms = Date.now() - startedAt;
+    const resLog = `[${reqId}] Response (${ms}ms) | ai=${output.ai} | model=${output.model}\nText:\n${output.result}`;
+    console.log(`[api/ai]${resLog}`);
+    await writeLog(resLog);
     return res.status(200).json({ success: true, ...output });
   } catch (primaryErr) {
+    const primaryErrLog = `[${reqId}] ${provider} error (${Date.now() - startedAt}ms): ${primaryErr.message}`;
+    console.error(`[api/ai]${primaryErrLog}`, primaryErr.stack || '');
+    await writeLog(`${primaryErrLog}${primaryErr.stack ? `\n${primaryErr.stack}` : ''}`);
+
     if (enableFallback) {
       const secondary = provider === 'deepseek' ? 'gemini' : 'deepseek';
       try {
         const fallbackOutput = await invoke(secondary);
+        const ms = Date.now() - startedAt;
+        const fbLog = `[${reqId}] Fallback response (${ms}ms) | ai=${fallbackOutput.ai} (from ${provider}) | model=${fallbackOutput.model}\nText:\n${fallbackOutput.result}`;
+        console.log(`[api/ai]${fbLog}`);
+        await writeLog(fbLog);
         return res.status(200).json({ success: true, ...fallbackOutput, fallbackFrom: provider });
       } catch (secondaryErr) {
-        console.error('[api/ai] Primary and fallback failed:', primaryErr.message, '|', secondaryErr.message);
+        const fbErrLog = `[${reqId}] Fallback ${secondary} error (${Date.now() - startedAt}ms): ${secondaryErr.message}`;
+        console.error(`[api/ai]${fbErrLog}`, secondaryErr.stack || '');
+        await writeLog(`${fbErrLog}${secondaryErr.stack ? `\n${secondaryErr.stack}` : ''}`);
         return res.status(502).json({
           success: false,
           error: `${provider} failed (${primaryErr.message}); ${secondary} failed (${secondaryErr.message})`,
@@ -177,10 +221,17 @@ export default async function handler(req, res) {
       }
     }
 
-    console.error(`[api/ai] ${provider} error:`, primaryErr.message);
     const status = Number.isInteger(primaryErr.statusCode) && primaryErr.statusCode >= 400 && primaryErr.statusCode < 600
       ? primaryErr.statusCode
       : 500;
     return res.status(status).json({ success: false, error: primaryErr.message });
   }
+}
+
+/**
+ * Hàm ghi Log được đưa ra ngoài scope export để tận dụng tối đa cơ chế Hoisting
+ */
+function writeLog(message) {
+  const safeMsg = String(message ?? '');
+  return util.writeLog(safeMsg.length > 49000 ? safeMsg.slice(0, 49000) : safeMsg, 'AI ANALYSIS');
 }

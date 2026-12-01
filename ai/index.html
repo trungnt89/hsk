@@ -1,0 +1,1362 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI Playground — Kiểm thử Gemini &amp; DeepSeek</title>
+  <meta name="description" content="Trang kiểm thử AI backend hỗ trợ chọn Gemini hoặc DeepSeek, nhập prompt và xem kết quả trả về.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --canvas: #F8FAFC;
+      --surface: #FFFFFF;
+      --surface-muted: #F1F5F9;
+      --border: #E2E8F0;
+      --border-strong: #CBD5E1;
+      --ink: #0F172A;
+      --ink-secondary: #475569;
+      --ink-muted: #64748B;
+      --accent: #1D4ED8;
+      --accent-hover: #1E40AF;
+      --accent-soft: #EFF6FF;
+      --ok: #15803D;
+      --ok-soft: #F0FDF4;
+      --ok-border: #BBF7D0;
+      --err: #B91C1C;
+      --err-soft: #FEF2F2;
+      --err-border: #FECACA;
+      --warn: #B45309;
+      --radius: 10px;
+      --radius-sm: 7px;
+      --font-sans: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      min-height: 100%;
+      background: var(--canvas);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    button, textarea, input, select {
+      font-family: inherit;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    /* Top Bar — 3-zone single row */
+    .topbar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .topbar-inner {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 12px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 32px;
+    }
+
+    .brand {
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: -0.015em;
+      color: var(--ink);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--ink-secondary);
+    }
+
+    .nav-links a {
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: color 140ms ease;
+    }
+
+    .nav-links a:hover {
+      color: var(--ink);
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Main Workspace */
+    .workspace {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 24px;
+      display: grid;
+      grid-template-columns: 310px minmax(0, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .panel-title {
+      margin: 0 0 16px;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
+    }
+
+    .section-block + .section-block {
+      margin-top: 20px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+
+    .field-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+
+    .field-hint {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Segmented AI selector */
+    .segmented {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      padding: 4px;
+      background: var(--surface-muted);
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 9px 12px;
+      min-height: 40px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 140ms ease, color 140ms ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--ink);
+    }
+
+    .seg-btn[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .model-caption {
+      margin: 8px 0 0;
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      cursor: pointer;
+      font-size: 13px;
+      color: var(--ink-secondary);
+      user-select: none;
+    }
+
+    .toggle-row input {
+      margin-top: 3px;
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    textarea {
+      width: 100%;
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--ink);
+      padding: 12px 14px;
+      font-size: 14px;
+      line-height: 1.55;
+      resize: vertical;
+      transition: border-color 140ms ease;
+    }
+
+    textarea:focus {
+      border-color: var(--accent);
+      outline: none;
+      box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
+    }
+
+    textarea::placeholder {
+      color: #94A3B8;
+    }
+
+    .sys-textarea {
+      min-height: 88px;
+      font-size: 13px;
+    }
+
+    .prompt-textarea {
+      min-height: 170px;
+    }
+
+    /* Buttons */
+    .btn {
+      appearance: none;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 16px;
+      min-height: 40px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    .btn:hover:not(:disabled) {
+      background: var(--surface-muted);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    .btn-danger-ghost {
+      color: var(--err);
+      border-color: var(--err-border);
+      background: var(--err-soft);
+    }
+
+    .btn-danger-ghost:hover:not(:disabled) {
+      background: #FEE2E2;
+    }
+
+    .btn-sm {
+      min-height: 34px;
+      padding: 6px 12px;
+      font-size: 12px;
+    }
+
+    .preset-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .preset-btn {
+      appearance: none;
+      text-align: left;
+      width: 100%;
+      border: 1px solid var(--border);
+      background: var(--canvas);
+      color: var(--ink-secondary);
+      border-radius: var(--radius-sm);
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+    }
+
+    .preset-btn:hover {
+      border-color: var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    /* History list */
+    .history-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .history-item {
+      appearance: none;
+      width: 100%;
+      text-align: left;
+      border: 0;
+      background: transparent;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      transition: background-color 140ms ease;
+    }
+
+    .history-item:hover {
+      background: var(--surface-muted);
+    }
+
+    .history-item-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .history-item-meta {
+      font-size: 12px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .empty-note {
+      margin: 0;
+      font-size: 13px;
+      color: var(--ink-muted);
+    }
+
+    /* Right Workspace Column */
+    .main-col {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      min-width: 0;
+    }
+
+    .prompt-footer {
+      margin-top: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .prompt-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .shortcut-hint {
+      font-size: 12px;
+      color: var(--ink-muted);
+    }
+
+    /* Output Area */
+    .output-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+
+    .output-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+
+    .output-title {
+      margin: 0;
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+
+    .output-meta {
+      font-size: 13px;
+      color: var(--ink-muted);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .meta-status-ok { color: var(--ok); font-weight: 600; }
+    .meta-status-err { color: var(--err); font-weight: 600; }
+    .meta-status-warn { color: var(--warn); font-weight: 600; }
+
+    .output-tools {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .view-switch {
+      display: inline-flex;
+      padding: 3px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      gap: 2px;
+    }
+
+    .view-switch button {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--ink-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 5px 10px;
+      border-radius: 5px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .view-switch button[aria-pressed="true"] {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
+    }
+
+    .output-body {
+      padding-top: 18px;
+      min-height: 280px;
+    }
+
+    .empty-state {
+      min-height: 240px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      justify-content: center;
+      gap: 10px;
+      color: var(--ink-secondary);
+      max-width: 60ch;
+    }
+
+    .empty-state h3 {
+      margin: 0;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--ink);
+    }
+
+    .empty-state p {
+      margin: 0;
+      font-size: 14px;
+      color: var(--ink-muted);
+    }
+
+    /* Loading skeleton */
+    .skeleton-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .skeleton-line {
+      height: 15px;
+      border-radius: 6px;
+      background: linear-gradient(90deg, #F1F5F9 25%, #E2E8F0 50%, #F1F5F9 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.3s ease-in-out infinite;
+    }
+
+    @keyframes shimmer {
+      0% { background-position: 200% 0; }
+      100% { background-position: -200% 0; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      .skeleton-line { animation: none; background: #E2E8F0; }
+    }
+
+    /* Error state */
+    .error-box {
+      border: 1px solid var(--err-border);
+      background: var(--err-soft);
+      color: var(--err);
+      border-radius: var(--radius-sm);
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .error-title {
+      font-weight: 700;
+      font-size: 14px;
+    }
+
+    .error-msg {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      word-break: break-word;
+      margin: 0;
+    }
+
+    /* Rendered Output Formatting */
+    .rendered-output {
+      font-size: 15px;
+      line-height: 1.7;
+      color: var(--ink);
+      max-width: 78ch;
+    }
+
+    .rendered-output > :first-child { margin-top: 0; }
+    .rendered-output > :last-child { margin-bottom: 0; }
+
+    .rendered-output h1,
+    .rendered-output h2,
+    .rendered-output h3 {
+      margin: 1.25em 0 0.5em;
+      line-height: 1.35;
+      color: var(--ink);
+    }
+
+    .rendered-output h1 { font-size: 20px; }
+    .rendered-output h2 { font-size: 17px; }
+    .rendered-output h3 { font-size: 15px; }
+
+    .rendered-output p {
+      margin: 0 0 0.9em;
+    }
+
+    .rendered-output ul,
+    .rendered-output ol {
+      margin: 0 0 1em;
+      padding-left: 22px;
+    }
+
+    .rendered-output li + li {
+      margin-top: 4px;
+    }
+
+    .rendered-output code.inline-code {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .rendered-output pre {
+      margin: 0 0 1em;
+      padding: 14px 16px;
+      background: #0F172A;
+      color: #F8FAFC;
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    .raw-output {
+      margin: 0;
+      padding: 14px 16px;
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--ink);
+    }
+
+    @media (max-width: 960px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        padding: 16px;
+      }
+      .topbar-inner {
+        padding: 12px 16px;
+        gap: 16px;
+      }
+      .nav-links {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/ai/" class="brand">AI Playground</a>
+      <nav class="nav-links" aria-label="Điều hướng">
+        <a href="/">Trang chủ</a>
+        <a href="/claude/">Claude Quiz</a>
+        <a href="/pmp/">PMP Quiz</a>
+        <a href="/task/">Công việc</a>
+      </nav>
+      <div class="topbar-actions">
+        <button type="button" class="btn btn-sm" id="btn-clear-history">Xóa lịch sử</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <aside class="panel" aria-label="Cài đặt AI">
+      <h1 class="panel-title">Cài đặt AI</h1>
+
+      <div class="section-block">
+        <div class="field-label">
+          <span>Chọn mô hình AI</span>
+        </div>
+        <div class="segmented" role="group" aria-label="Chọn nhà cung cấp AI">
+          <button type="button" class="seg-btn" data-ai="deepseek" aria-pressed="true">DeepSeek</button>
+          <button type="button" class="seg-btn" data-ai="gemini" aria-pressed="false">Gemini</button>
+        </div>
+        <p class="model-caption" id="model-caption">Mô hình mặc định: deepseek-chat qua /api/ai</p>
+      </div>
+
+      <div class="section-block">
+        <label class="toggle-row" for="chk-fallback">
+          <input type="checkbox" id="chk-fallback">
+          <span>Tự động chuyển sang AI còn lại nếu AI đang chọn gặp lỗi</span>
+        </label>
+      </div>
+
+      <div class="section-block">
+        <div class="field-label">
+          <label for="system-input">System prompt (tùy chọn)</label>
+          <span class="field-hint" id="sys-count">0 ký tự</span>
+        </div>
+        <textarea
+          id="system-input"
+          class="sys-textarea"
+          placeholder="Ví dụ: Trả lời ngắn gọn bằng tiếng Việt, có ví dụ minh họa..."
+        ></textarea>
+      </div>
+
+      <div class="section-block">
+        <div class="field-label">
+          <span>Mẫu prompt nhanh</span>
+        </div>
+        <div class="preset-list">
+          <button type="button" class="preset-btn" data-preset="translate">Dịch &amp; giải thích ngữ pháp Nhật – Việt</button>
+          <button type="button" class="preset-btn" data-preset="summary">Tóm tắt văn bản thành 5 gạch đầu dòng</button>
+          <button type="button" class="preset-btn" data-preset="code">Giải thích &amp; tối ưu đoạn code JavaScript</button>
+        </div>
+      </div>
+
+      <div class="section-block">
+        <div class="field-label">
+          <span>Lịch sử gần đây</span>
+          <span class="field-hint" id="history-count">0</span>
+        </div>
+        <div class="history-list" id="history-list">
+          <p class="empty-note">Chưa có lượt chạy nào.</p>
+        </div>
+      </div>
+    </aside>
+
+    <section class="main-col" aria-label="Nhập prompt và xem kết quả">
+      <div class="panel">
+        <div class="field-label">
+          <label for="prompt-input">Prompt đầu vào</label>
+          <span class="field-hint" id="prompt-count">0 ký tự</span>
+        </div>
+        <textarea
+          id="prompt-input"
+          class="prompt-textarea"
+          placeholder="Nhập nội dung câu hỏi hoặc yêu cầu gửi tới AI..."
+        ></textarea>
+        <div class="prompt-footer">
+          <span class="shortcut-hint">Nhấn Ctrl + Enter (hoặc Cmd + Enter) để gửi nhanh</span>
+          <div class="prompt-actions">
+            <button type="button" class="btn" id="btn-clear-prompt">Xóa prompt</button>
+            <button type="button" class="btn btn-danger-ghost" id="btn-abort" hidden>Dừng</button>
+            <button type="button" class="btn btn-primary" id="btn-send">Gửi Prompt</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel" aria-live="polite">
+        <div class="output-header">
+          <div class="output-title-group">
+            <h2 class="output-title">Kết quả trả về từ AI</h2>
+            <div class="output-meta" id="output-meta">
+              <span>Sẵn sàng nhận prompt</span>
+            </div>
+          </div>
+          <div class="output-tools">
+            <div class="view-switch" role="group" aria-label="Chế độ hiển thị">
+              <button type="button" data-view="formatted" aria-pressed="true">Định dạng</button>
+              <button type="button" data-view="raw" aria-pressed="false">Văn bản thô</button>
+            </div>
+            <button type="button" class="btn btn-sm" id="btn-copy" disabled>Sao chép</button>
+          </div>
+        </div>
+
+        <div class="output-body" id="output-body">
+          <div class="empty-state">
+            <h3>Chưa có dữ liệu phản hồi</h3>
+            <p>Chọn Gemini hoặc DeepSeek ở cột Cài đặt, nhập prompt phía trên rồi nhấn Gửi Prompt để xem phản hồi thực tế từ backend.</p>
+            <button type="button" class="btn btn-sm" id="btn-sample-empty">Dùng thử prompt mẫu</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_SETTINGS_KEY = 'ai_playground_settings_v1';
+      const STORAGE_HISTORY_KEY = 'ai_playground_history_v1';
+      const API_URL = '/api/ai';
+
+      const MODEL_INFO = {
+        gemini: 'Mô hình mặc định: gemini-4-hydrogen qua /api/ai',
+        deepseek: 'Mô hình mặc định: deepseek-chat qua /api/ai',
+      };
+
+      const PRESETS = {
+        translate: 'Hãy dịch câu tiếng Nhật sau sang tiếng Việt tự nhiên và giải thích ngắn gọn ngữ pháp chính:\n「明日の会議までに、この資料を確認しておいていただけますか。」',
+        summary: 'Hãy tóm tắt chủ đề "Cách thiết kế REST API rõ ràng và dễ bảo trì" thành 5 ý chính ngắn gọn bằng tiếng Việt.',
+        code: 'Giải thích đoạn code JavaScript sau và gợi ý cách viết gọn hơn:\nconst nums = [1, 2, 2, 3, 4];\nconst unique = [];\nfor (let i = 0; i < nums.length; i++) { if (!unique.includes(nums[i])) unique.push(nums[i]); }',
+      };
+
+      const els = {
+        aiButtons: Array.from(document.querySelectorAll('.seg-btn[data-ai]')),
+        modelCaption: document.getElementById('model-caption'),
+        chkFallback: document.getElementById('chk-fallback'),
+        systemInput: document.getElementById('system-input'),
+        sysCount: document.getElementById('sys-count'),
+        promptInput: document.getElementById('prompt-input'),
+        promptCount: document.getElementById('prompt-count'),
+        presetBtns: Array.from(document.querySelectorAll('.preset-btn[data-preset]')),
+        btnSend: document.getElementById('btn-send'),
+        btnAbort: document.getElementById('btn-abort'),
+        btnClearPrompt: document.getElementById('btn-clear-prompt'),
+        btnClearHistory: document.getElementById('btn-clear-history'),
+        btnCopy: document.getElementById('btn-copy'),
+        viewBtns: Array.from(document.querySelectorAll('.view-switch button[data-view]')),
+        outputMeta: document.getElementById('output-meta'),
+        outputBody: document.getElementById('output-body'),
+        historyList: document.getElementById('history-list'),
+        historyCount: document.getElementById('history-count'),
+      };
+
+      const state = {
+        ai: 'deepseek',
+        fallback: false,
+        systemInstruction: '',
+        viewMode: 'formatted',
+        lastOutput: '',
+        lastMeta: null,
+        lastError: '',
+        isLoading: false,
+        abortController: null,
+        timerId: null,
+        history: [],
+      };
+
+      function getAuthToken() {
+        let token = '';
+        try {
+          token = sessionStorage.getItem('token')
+            || localStorage.getItem('token')
+            || (document.cookie.match(/(?:^|; )token=([^;]*)/)?.[1] || '');
+          if (!token && window.location) {
+            const urlParams = new URLSearchParams(window.location.search);
+            token = urlParams.get('token') || urlParams.get('access_token') || '';
+            if (token) sessionStorage.setItem('token', token);
+          }
+        } catch {}
+        return token;
+      }
+
+      function loadSettings() {
+        try {
+          const raw = localStorage.getItem(STORAGE_SETTINGS_KEY);
+          if (!raw) return;
+          const saved = JSON.parse(raw);
+          if (saved.ai === 'deepseek' || saved.ai === 'gemini') state.ai = saved.ai;
+          state.fallback = Boolean(saved.fallback);
+          if (typeof saved.systemInstruction === 'string') state.systemInstruction = saved.systemInstruction;
+          if (saved.viewMode === 'raw' || saved.viewMode === 'formatted') state.viewMode = saved.viewMode;
+        } catch {}
+      }
+
+      function saveSettings() {
+        try {
+          localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify({
+            ai: state.ai,
+            fallback: state.fallback,
+            systemInstruction: state.systemInstruction,
+            viewMode: state.viewMode,
+          }));
+        } catch {}
+      }
+
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
+          const parsed = raw ? JSON.parse(raw) : [];
+          state.history = Array.isArray(parsed) ? parsed.slice(0, 12) : [];
+        } catch {
+          state.history = [];
+        }
+      }
+
+      function saveHistory() {
+        try {
+          localStorage.setItem(STORAGE_HISTORY_KEY, JSON.stringify(state.history.slice(0, 12)));
+        } catch {}
+      }
+
+      function updateCounters() {
+        els.promptCount.textContent = `${els.promptInput.value.length.toLocaleString('vi-VN')} ký tự`;
+        els.sysCount.textContent = `${els.systemInput.value.length.toLocaleString('vi-VN')} ký tự`;
+      }
+
+      function syncSettingsUI() {
+        els.aiButtons.forEach((btn) => {
+          btn.setAttribute('aria-pressed', btn.dataset.ai === state.ai ? 'true' : 'false');
+        });
+        els.modelCaption.textContent = MODEL_INFO[state.ai] || '';
+        els.chkFallback.checked = state.fallback;
+        els.systemInput.value = state.systemInstruction;
+        els.viewBtns.forEach((btn) => {
+          btn.setAttribute('aria-pressed', btn.dataset.view === state.viewMode ? 'true' : 'false');
+        });
+        updateCounters();
+      }
+
+      function renderHistory() {
+        els.historyCount.textContent = String(state.history.length);
+        els.historyList.innerHTML = '';
+        if (state.history.length === 0) {
+          const empty = document.createElement('p');
+          empty.className = 'empty-note';
+          empty.textContent = 'Chưa có lượt chạy nào.';
+          els.historyList.appendChild(empty);
+          return;
+        }
+
+        state.history.forEach((item) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'history-item';
+
+          const title = document.createElement('span');
+          title.className = 'history-item-title';
+          title.textContent = item.prompt;
+
+          const meta = document.createElement('span');
+          meta.className = 'history-item-meta';
+          const labelAi = item.ai === 'deepseek' ? 'DeepSeek' : 'Gemini';
+          meta.textContent = `${labelAi} · ${item.durationSec}s · ${item.timeLabel}`;
+
+          btn.appendChild(title);
+          btn.appendChild(meta);
+          btn.addEventListener('click', () => {
+            if (state.isLoading) return;
+            state.ai = item.ai === 'deepseek' ? 'deepseek' : 'gemini';
+            state.systemInstruction = item.systemInstruction || '';
+            els.promptInput.value = item.prompt;
+            state.lastOutput = item.result;
+            state.lastError = '';
+            state.lastMeta = {
+              ai: item.ai,
+              model: item.model || '',
+              durationSec: item.durationSec,
+              fallbackFrom: item.fallbackFrom || '',
+              status: 'ok',
+            };
+            saveSettings();
+            syncSettingsUI();
+            renderOutput();
+          });
+
+          els.historyList.appendChild(btn);
+        });
+      }
+
+      function appendInlineNodes(parent, text) {
+        const parts = String(text).split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+        parts.forEach((part) => {
+          if (!part) return;
+          if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
+            const code = document.createElement('code');
+            code.className = 'inline-code';
+            code.textContent = part.slice(1, -1);
+            parent.appendChild(code);
+          } else if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
+            const strong = document.createElement('strong');
+            strong.textContent = part.slice(2, -2);
+            parent.appendChild(strong);
+          } else {
+            parent.appendChild(document.createTextNode(part));
+          }
+        });
+      }
+
+      function buildSafeFormattedOutput(rawText) {
+        const container = document.createElement('div');
+        container.className = 'rendered-output';
+        const segments = String(rawText).split(/(```[\s\S]*?```)/g);
+
+        segments.forEach((seg) => {
+          if (!seg) return;
+          if (seg.startsWith('```') && seg.endsWith('```')) {
+            const inner = seg.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '');
+            const pre = document.createElement('pre');
+            const code = document.createElement('code');
+            code.textContent = inner.replace(/^\n+|\n+$/g, '');
+            pre.appendChild(code);
+            container.appendChild(pre);
+            return;
+          }
+
+          const lines = seg.split(/\r?\n/);
+          let listEl = null;
+          let listTag = '';
+
+          const flushList = () => {
+            if (listEl) {
+              container.appendChild(listEl);
+              listEl = null;
+              listTag = '';
+            }
+          };
+
+          lines.forEach((line) => {
+            const trimmed = line.trim();
+            if (!trimmed) {
+              flushList();
+              return;
+            }
+
+            const headingMatch = trimmed.match(/^(#{1,3})\s+(.+)$/);
+            if (headingMatch) {
+              flushList();
+              const h = document.createElement(`h${headingMatch[1].length}`);
+              appendInlineNodes(h, headingMatch[2]);
+              container.appendChild(h);
+              return;
+            }
+
+            const ulMatch = trimmed.match(/^[-*]\s+(.+)$/);
+            if (ulMatch) {
+              if (listTag !== 'ul') {
+                flushList();
+                listEl = document.createElement('ul');
+                listTag = 'ul';
+              }
+              const li = document.createElement('li');
+              appendInlineNodes(li, ulMatch[1]);
+              listEl.appendChild(li);
+              return;
+            }
+
+            const olMatch = trimmed.match(/^\d+\.\s+(.+)$/);
+            if (olMatch) {
+              if (listTag !== 'ol') {
+                flushList();
+                listEl = document.createElement('ol');
+                listTag = 'ol';
+              }
+              const li = document.createElement('li');
+              appendInlineNodes(li, olMatch[1]);
+              listEl.appendChild(li);
+              return;
+            }
+
+            flushList();
+            const p = document.createElement('p');
+            appendInlineNodes(p, trimmed);
+            container.appendChild(p);
+          });
+
+          flushList();
+        });
+
+        return container;
+      }
+
+      function renderMeta(parts) {
+        els.outputMeta.innerHTML = '';
+        parts.forEach((part, idx) => {
+          if (idx > 0) {
+            const sep = document.createElement('span');
+            sep.setAttribute('aria-hidden', 'true');
+            sep.textContent = '·';
+            els.outputMeta.appendChild(sep);
+          }
+          const span = document.createElement('span');
+          if (part.className) span.className = part.className;
+          span.textContent = part.text;
+          els.outputMeta.appendChild(span);
+        });
+      }
+
+      function renderOutput() {
+        els.outputBody.innerHTML = '';
+        els.btnCopy.disabled = !state.lastOutput || state.isLoading;
+
+        if (state.isLoading) {
+          const sk = document.createElement('div');
+          sk.className = 'skeleton-wrap';
+          ['92%', '100%', '78%', '86%', '54%'].forEach((w) => {
+            const line = document.createElement('div');
+            line.className = 'skeleton-line';
+            line.style.width = w;
+            sk.appendChild(line);
+          });
+          els.outputBody.appendChild(sk);
+          return;
+        }
+
+        if (state.lastError) {
+          renderMeta([
+            { text: 'Lỗi xử lý', className: 'meta-status-err' },
+            { text: state.ai === 'deepseek' ? 'DeepSeek' : 'Gemini' },
+          ]);
+          const box = document.createElement('div');
+          box.className = 'error-box';
+
+          const title = document.createElement('div');
+          title.className = 'error-title';
+          title.textContent = 'Không thể nhận phản hồi từ AI';
+
+          const msg = document.createElement('p');
+          msg.className = 'error-msg';
+          msg.textContent = state.lastError;
+
+          const retry = document.createElement('button');
+          retry.type = 'button';
+          retry.className = 'btn btn-sm';
+          retry.style.alignSelf = 'flex-start';
+          retry.textContent = 'Thử lại';
+          retry.addEventListener('click', sendPrompt);
+
+          box.appendChild(title);
+          box.appendChild(msg);
+          box.appendChild(retry);
+          els.outputBody.appendChild(box);
+          return;
+        }
+
+        if (!state.lastOutput) {
+          renderMeta([{ text: 'Sẵn sàng nhận prompt' }]);
+          const empty = document.createElement('div');
+          empty.className = 'empty-state';
+          const h3 = document.createElement('h3');
+          h3.textContent = 'Chưa có dữ liệu phản hồi';
+          const p = document.createElement('p');
+          p.textContent = 'Chọn Gemini hoặc DeepSeek ở cột Cài đặt, nhập prompt phía trên rồi nhấn Gửi Prompt để xem phản hồi thực tế từ backend.';
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'btn btn-sm';
+          btn.textContent = 'Dùng thử prompt mẫu';
+          btn.addEventListener('click', () => {
+            els.promptInput.value = PRESETS.translate;
+            updateCounters();
+            els.promptInput.focus();
+          });
+          empty.appendChild(h3);
+          empty.appendChild(p);
+          empty.appendChild(btn);
+          els.outputBody.appendChild(empty);
+          return;
+        }
+
+        const metaParts = [
+          { text: 'Hoàn tất', className: 'meta-status-ok' },
+          { text: state.lastMeta?.ai === 'deepseek' ? 'DeepSeek' : 'Gemini' },
+        ];
+        if (state.lastMeta?.model) metaParts.push({ text: state.lastMeta.model });
+        if (state.lastMeta?.durationSec) metaParts.push({ text: `${state.lastMeta.durationSec}s` });
+        if (state.lastMeta?.fallbackFrom) {
+          metaParts.push({
+            text: `Dự phòng từ ${state.lastMeta.fallbackFrom}`,
+            className: 'meta-status-warn',
+          });
+        }
+        renderMeta(metaParts);
+
+        if (state.viewMode === 'raw') {
+          const pre = document.createElement('pre');
+          pre.className = 'raw-output';
+          pre.textContent = state.lastOutput;
+          els.outputBody.appendChild(pre);
+        } else {
+          els.outputBody.appendChild(buildSafeFormattedOutput(state.lastOutput));
+        }
+      }
+
+      async function sendPrompt() {
+        const prompt = els.promptInput.value.trim();
+        if (!prompt) {
+          state.lastError = 'Vui lòng nhập nội dung prompt trước khi gửi.';
+          state.lastOutput = '';
+          renderOutput();
+          els.promptInput.focus();
+          return;
+        }
+
+        if (state.abortController) {
+          state.abortController.abort();
+        }
+        const controller = new AbortController();
+        state.abortController = controller;
+        state.isLoading = true;
+        state.lastError = '';
+        state.lastOutput = '';
+        els.btnSend.disabled = true;
+        els.btnSend.textContent = 'Đang gửi...';
+        els.btnAbort.hidden = false;
+
+        const startedAt = performance.now();
+        const labelTarget = state.ai === 'deepseek' ? 'DeepSeek' : 'Gemini';
+        renderMeta([
+          { text: `Đang gọi ${labelTarget}` },
+          { text: '0.0s' },
+        ]);
+        if (state.timerId) clearInterval(state.timerId);
+        state.timerId = setInterval(() => {
+          const sec = ((performance.now() - startedAt) / 1000).toFixed(1);
+          renderMeta([
+            { text: `Đang gọi ${labelTarget}` },
+            { text: `${sec}s` },
+          ]);
+        }, 100);
+
+        renderOutput();
+
+        const headers = { 'Content-Type': 'application/json' };
+        const token = getAuthToken();
+        if (token) headers.Authorization = token;
+
+        try {
+          const response = await fetch(API_URL, {
+            method: 'POST',
+            headers,
+            signal: controller.signal,
+            body: JSON.stringify({
+              ai: state.ai,
+              prompt,
+              systemInstruction: els.systemInput.value.trim(),
+              fallback: state.fallback,
+            }),
+          });
+
+          const data = await response.json().catch(() => null);
+          const durationSec = ((performance.now() - startedAt) / 1000).toFixed(2);
+
+          if (!response.ok || !data || !data.success) {
+            throw new Error(data?.error || `HTTP ${response.status} ${response.statusText}`);
+          }
+
+          state.lastOutput = String(data.result || '');
+          state.lastMeta = {
+            ai: data.ai || state.ai,
+            model: data.model || '',
+            durationSec,
+            fallbackFrom: data.fallbackFrom || '',
+          };
+
+          const timeLabel = new Date().toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+          state.history.unshift({
+            ai: state.lastMeta.ai,
+            model: state.lastMeta.model,
+            prompt,
+            systemInstruction: els.systemInput.value.trim(),
+            result: state.lastOutput,
+            durationSec,
+            fallbackFrom: state.lastMeta.fallbackFrom,
+            timeLabel,
+          });
+          state.history = state.history.slice(0, 12);
+          saveHistory();
+          renderHistory();
+        } catch (err) {
+          if (err.name === 'AbortError') {
+            state.lastError = 'Đã hủy yêu cầu.';
+          } else {
+            state.lastError = err.message || 'Lỗi kết nối tới /api/ai';
+          }
+        } finally {
+          if (state.timerId) {
+            clearInterval(state.timerId);
+            state.timerId = null;
+          }
+          state.isLoading = false;
+          state.abortController = null;
+          els.btnSend.disabled = false;
+          els.btnSend.textContent = 'Gửi Prompt';
+          els.btnAbort.hidden = true;
+          renderOutput();
+        }
+      }
+
+      // Wire events
+      els.aiButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.ai = btn.dataset.ai === 'deepseek' ? 'deepseek' : 'gemini';
+          saveSettings();
+          syncSettingsUI();
+        });
+      });
+
+      els.chkFallback.addEventListener('change', () => {
+        state.fallback = els.chkFallback.checked;
+        saveSettings();
+      });
+
+      els.systemInput.addEventListener('input', () => {
+        state.systemInstruction = els.systemInput.value;
+        saveSettings();
+        updateCounters();
+      });
+
+      els.promptInput.addEventListener('input', updateCounters);
+
+      els.promptInput.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          e.preventDefault();
+          if (!state.isLoading) sendPrompt();
+        }
+      });
+
+      els.presetBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const txt = PRESETS[btn.dataset.preset];
+          if (!txt) return;
+          els.promptInput.value = txt;
+          updateCounters();
+          els.promptInput.focus();
+        });
+      });
+
+      els.viewBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.viewMode = btn.dataset.view === 'raw' ? 'raw' : 'formatted';
+          saveSettings();
+          syncSettingsUI();
+          renderOutput();
+        });
+      });
+
+      els.btnSend.addEventListener('click', sendPrompt);
+
+      els.btnAbort.addEventListener('click', () => {
+        if (state.abortController) state.abortController.abort();
+      });
+
+      els.btnClearPrompt.addEventListener('click', () => {
+        els.promptInput.value = '';
+        updateCounters();
+        els.promptInput.focus();
+      });
+
+      els.btnClearHistory.addEventListener('click', () => {
+        state.history = [];
+        saveHistory();
+        renderHistory();
+      });
+
+      els.btnCopy.addEventListener('click', async () => {
+        if (!state.lastOutput) return;
+        try {
+          await navigator.clipboard.writeText(state.lastOutput);
+          els.btnCopy.textContent = 'Đã chép';
+          setTimeout(() => {
+            els.btnCopy.textContent = 'Sao chép';
+          }, 1500);
+        } catch {}
+      });
+
+      // Boot
+      loadSettings();
+      loadHistory();
+      syncSettingsUI();
+      renderHistory();
+      renderOutput();
+    })();
+  </script>
+</body>
+</html>

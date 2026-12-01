@@ -675,9 +675,15 @@
             color: #1E40AF;
         }
         .q-ai-btn.has-ai {
-            background: #DBEAFE;
-            border-color: #60A5FA;
-            color: #1E3A8A;
+            background: linear-gradient(135deg, #2563EB, #1D4ED8);
+            border-color: #1E40AF;
+            color: #FFFFFF;
+            box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28);
+        }
+        .q-ai-btn.has-ai:hover {
+            background: linear-gradient(135deg, #1D4ED8, #1E40AF);
+            border-color: #1E3A8A;
+            color: #FFFFFF;
         }
 
         .note-area {
@@ -2971,6 +2977,19 @@ async function openAiAnalyze(n, forceRefresh = false) {
   modal.classList.add("open");
   modal.setAttribute("aria-hidden", "false");
 
+  const savedAi = formatAiForSheet((qaState[q.n] && qaState[q.n].ai) || sheetAiByQid.get(q.n) || "");
+  if (!forceRefresh && savedAi) {
+    const cached = aiResultCache.get(cacheKey);
+    lastAiResultText = savedAi;
+    copyBtn.disabled = false;
+    metaEl.textContent = (cached && formatAiForSheet(cached.result) === savedAi)
+      ? `${cached.ai === "gemini" ? "Gemini" : "DeepSeek"} · ${cached.model || ""} · ${cached.durationSec}s · Đã lưu cột AI`
+      : "Đã lưu trên Google Sheet · Nhấn Phân tích lại để tạo mới";
+    bodyEl.innerHTML = "";
+    bodyEl.appendChild(buildSafeAiDom(savedAi));
+    return;
+  }
+
   if (!forceRefresh && aiResultCache.has(cacheKey)) {
     const cached = aiResultCache.get(cacheKey);
     lastAiResultText = cached.result;
@@ -2978,16 +2997,6 @@ async function openAiAnalyze(n, forceRefresh = false) {
     metaEl.textContent = `${cached.ai === "gemini" ? "Gemini" : "DeepSeek"} · ${cached.model || ""} · ${cached.durationSec}s`;
     bodyEl.innerHTML = "";
     bodyEl.appendChild(buildSafeAiDom(cached.result));
-    return;
-  }
-
-  const savedAi = formatAiForSheet((qaState[q.n] && qaState[q.n].ai) || sheetAiByQid.get(q.n) || "");
-  if (!forceRefresh && savedAi) {
-    lastAiResultText = savedAi;
-    copyBtn.disabled = false;
-    metaEl.textContent = "Đã lưu trên Google Sheet · Nhấn Phân tích lại để tạo mới";
-    bodyEl.innerHTML = "";
-    bodyEl.appendChild(buildSafeAiDom(savedAi));
     return;
   }
 

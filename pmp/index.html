@@ -1188,13 +1188,28 @@
             background: #1D4ED8;
             color: #FFFFFF;
         }
+        #ai-result-modal {
+            padding: 10px;
+        }
+        #ai-result-modal .ai-modal-dialog {
+            width: 100%;
+            max-width: 720px;
+            max-height: 88vh;
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            box-shadow: 0 18px 40px rgba(15, 23, 42, 0.25);
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
         .ai-modal-dialog {
             width: 100%;
             max-width: 680px;
             max-height: 86vh;
             background: var(--card);
             border: 1px solid var(--border);
-            border-radius: 16px;
+            border-radius: 14px;
             box-shadow: 0 22px 48px rgba(15, 23, 42, 0.28);
             display: flex;
             flex-direction: column;
@@ -1204,61 +1219,98 @@
             max-width: 480px;
             padding: 18px;
         }
-        .ai-modal-head {
+        #ai-result-modal .ai-modal-head {
             display: flex;
             align-items: center;
             justify-content: space-between;
-            gap: 12px;
-            padding: 14px 18px;
+            gap: 8px;
+            padding: 6px 10px;
             border-bottom: 1px solid var(--border);
             background: var(--surface-2);
             flex-shrink: 0;
+            min-height: 36px;
         }
-        .ai-modal-head-info {
+        #ai-result-modal .ai-modal-head-info {
             min-width: 0;
+            flex: 1 1 auto;
             display: flex;
-            flex-direction: column;
-            gap: 2px;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 2px 8px;
         }
-        .ai-modal-title {
+        #ai-result-modal .ai-modal-title {
             margin: 0;
-            font-size: 15px;
+            font-size: 13px;
             font-weight: 800;
+            line-height: 1.25;
             color: var(--text-main);
+            white-space: nowrap;
         }
-        .ai-modal-meta {
-            font-size: 12px;
+        #ai-result-modal .ai-modal-meta {
+            font-size: 11px;
+            line-height: 1.25;
             color: var(--muted);
             font-variant-numeric: tabular-nums;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
         }
-        .ai-modal-head-actions {
+        #ai-result-modal .ai-modal-head-actions {
             display: flex;
             align-items: center;
-            gap: 6px;
+            gap: 4px;
             flex-shrink: 0;
         }
-        .ai-mini-btn {
-            height: 30px;
-            padding: 0 10px;
-            border-radius: 8px;
+        #ai-result-modal .ai-mini-btn {
+            width: 26px;
+            height: 26px;
+            padding: 0;
+            border-radius: 6px;
             border: 1px solid var(--border-strong);
             background: var(--card);
             color: var(--text-main);
-            font-family: inherit;
-            font-size: 12px;
-            font-weight: 700;
             cursor: pointer;
-            white-space: nowrap;
+            flex-shrink: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
         }
-        .ai-mini-btn:hover:not(:disabled) { background: var(--surface-2); }
-        .ai-mini-btn:disabled { opacity: 0.5; cursor: not-allowed; }
-        .ai-modal-body {
-            padding: 16px 18px;
+        #ai-result-modal .ai-mini-btn svg {
+            width: 14px;
+            height: 14px;
+            fill: none;
+            stroke: currentColor;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+        #ai-result-modal .ai-mini-btn#ai-res-copy .ico-check { display: none; }
+        #ai-result-modal .ai-mini-btn#ai-res-copy.copied .ico-copy { display: none; }
+        #ai-result-modal .ai-mini-btn#ai-res-copy.copied .ico-check { display: block; }
+        #ai-result-modal .ai-mini-btn#ai-res-copy.copied {
+            color: #15803D;
+            border-color: #86EFAC;
+            background: #F0FDF4;
+        }
+        #ai-result-modal .ai-mini-btn:hover:not(:disabled) { background: #E2E8F0; }
+        #ai-result-modal .ai-mini-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+        #ai-result-modal .ai-modal-body {
+            padding: 10px 14px 12px;
             overflow-y: auto;
-            font-size: 14px;
-            line-height: 1.65;
+            font-size: 13px;
+            line-height: 1.52;
             color: var(--text-main);
             flex: 1;
+        }
+        @media (max-width: 520px) {
+            #ai-result-modal { padding: 6px; }
+            #ai-result-modal .ai-modal-dialog { max-height: 90vh; }
+            #ai-result-modal .ai-modal-head { padding: 6px 8px; gap: 6px; }
+            #ai-result-modal .ai-mini-btn { width: 24px; height: 24px; }
+            #ai-result-modal .ai-mini-btn svg { width: 13px; height: 13px; }
+            #ai-result-modal .ai-modal-body { padding: 8px 10px 10px; font-size: 12.5px; }
         }
         .ai-field-lbl {
             display: block;
@@ -1335,28 +1387,86 @@
             padding: 12px 14px;
             font-size: 13px;
         }
-        .ai-rendered h1, .ai-rendered h2, .ai-rendered h3 { margin: 1em 0 0.45em; font-size: 15px; }
+        .ai-rendered { font-size: inherit; line-height: 1.52; color: var(--text-main); overflow-wrap: anywhere; }
+        .ai-rendered h1, .ai-rendered h2, .ai-rendered h3,
+        .ai-rendered h4, .ai-rendered h5, .ai-rendered h6 {
+            margin: 0.65em 0 0.25em;
+            font-weight: 800;
+            line-height: 1.3;
+            color: #0F172A;
+        }
+        .ai-rendered h1 { font-size: 15px; padding-bottom: 3px; border-bottom: 1px solid var(--border); }
+        .ai-rendered h2 { font-size: 14px; padding-bottom: 2px; border-bottom: 1px solid #EEF2F7; }
+        .ai-rendered h3 { font-size: 13.5px; color: #1E3A8A; }
+        .ai-rendered h4, .ai-rendered h5, .ai-rendered h6 { font-size: 13px; color: #334155; }
         .ai-rendered > :first-child { margin-top: 0; }
-        .ai-rendered p { margin: 0 0 0.75em; }
-        .ai-rendered ul, .ai-rendered ol { margin: 0 0 0.85em; padding-left: 20px; }
-        .ai-rendered li + li { margin-top: 4px; }
+        .ai-rendered > :last-child { margin-bottom: 0; }
+        .ai-rendered p { margin: 0 0 0.45em; }
+        .ai-rendered ul, .ai-rendered ol { margin: 0 0 0.5em; padding-left: 18px; }
+        .ai-rendered li { margin: 0; }
+        .ai-rendered li + li { margin-top: 2px; }
+        .ai-rendered li > ul, .ai-rendered li > ol { margin: 2px 0 2px; }
+        .ai-rendered blockquote {
+            margin: 0.45em 0;
+            padding: 4px 10px;
+            border-left: 3px solid #3B82F6;
+            background: #F8FAFC;
+            color: #334155;
+            border-radius: 0 6px 6px 0;
+        }
+        .ai-rendered blockquote > p:last-child { margin-bottom: 0; }
+        .ai-rendered hr {
+            border: 0;
+            border-top: 1px solid var(--border);
+            margin: 0.6em 0;
+        }
+        .ai-rendered .ai-md-table-wrap {
+            margin: 0.45em 0;
+            overflow-x: auto;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+        }
+        .ai-rendered table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            line-height: 1.4;
+        }
+        .ai-rendered th, .ai-rendered td {
+            padding: 5px 8px;
+            border-bottom: 1px solid var(--border);
+            border-right: 1px solid var(--border);
+            text-align: left;
+            vertical-align: top;
+        }
+        .ai-rendered th:last-child, .ai-rendered td:last-child { border-right: 0; }
+        .ai-rendered tr:last-child td { border-bottom: 0; }
+        .ai-rendered thead th {
+            background: #F1F5F9;
+            font-weight: 800;
+            color: #0F172A;
+        }
+        .ai-rendered tbody tr:nth-child(even) td { background: #FAFBFD; }
+        .ai-rendered a { color: #1D4ED8; text-decoration: underline; }
+        .ai-rendered del { color: var(--muted); }
         .ai-rendered code.inline-code {
             font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-            font-size: 12.5px;
+            font-size: 0.9em;
             background: #F1F5F9;
             border: 1px solid var(--border);
-            padding: 1px 5px;
+            padding: 0 4px;
             border-radius: 4px;
+            color: #0F172A;
         }
         .ai-rendered pre {
-            margin: 0 0 0.85em;
-            padding: 12px;
+            margin: 0.45em 0;
+            padding: 8px 10px;
             border-radius: 8px;
             background: #0F172A;
             color: #F8FAFC;
             overflow-x: auto;
-            font-size: 12.5px;
-            line-height: 1.5;
+            font-size: 12px;
+            line-height: 1.45;
         }
 
         /* Floating selection translation & vocab modal */
@@ -1650,15 +1760,15 @@
 <div class="confirm-overlay" id="ai-result-modal" aria-hidden="true">
     <div class="ai-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="ai-result-title">
         <div class="ai-modal-head">
+            <button type="button" class="ai-mini-btn" id="ai-res-close" aria-label="Đóng" title="Đóng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
             <div class="ai-modal-head-info">
                 <h3 class="ai-modal-title" id="ai-result-title">Phân tích AI</h3>
                 <div class="ai-modal-meta" id="ai-result-meta">Đang chuẩn bị...</div>
             </div>
             <div class="ai-modal-head-actions">
-                <button type="button" class="ai-mini-btn" id="ai-res-settings">⚙ AI</button>
-                <button type="button" class="ai-mini-btn" id="ai-res-retry">Phân tích lại</button>
-                <button type="button" class="ai-mini-btn" id="ai-res-copy" disabled>Sao chép</button>
-                <button type="button" class="ai-mini-btn" id="ai-res-close" aria-label="Đóng">✕</button>
+                <button type="button" class="ai-mini-btn" id="ai-res-settings" aria-label="Cài đặt AI" title="Cài đặt AI"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+                <button type="button" class="ai-mini-btn" id="ai-res-retry" aria-label="Phân tích lại" title="Phân tích lại"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
+                <button type="button" class="ai-mini-btn" id="ai-res-copy" aria-label="Sao chép" title="Sao chép" disabled><svg class="ico-copy" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg><svg class="ico-check" viewBox="0 0 24 24" aria-hidden="true"><polyline points="20 6 9 17 4 12"/></svg></button>
             </div>
         </div>
         <div class="ai-modal-body" id="ai-result-body"></div>
@@ -3577,7 +3687,8 @@ function saveAiSettings(next) {
 }
 
 function appendAiInlineNodes(parent, text) {
-    const parts = String(text).split(/(`[^`]+`|\*\*[^*]+\*\*)/g);
+    const tokenRe = /(`[^`\n]+`|\[[^\]\n]+\]\(https?:\/\/[^\s)\n]+\)|\*\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*\*|\*\*[^\s*](?:[^*\n]*[^\s*])?\*\*|~~[^\s~](?:[^~\n]*[^\s~])?~~|\*[^\s*](?:[^*\n]*[^\s*])?\*)/g;
+    const parts = String(text).split(tokenRe);
     parts.forEach(part => {
         if (!part) return;
         if (part.startsWith('`') && part.endsWith('`') && part.length >= 2) {
@@ -3585,24 +3696,76 @@ function appendAiInlineNodes(parent, text) {
             code.className = 'inline-code';
             code.textContent = part.slice(1, -1);
             parent.appendChild(code);
+        } else if (part.startsWith('[') && part.endsWith(')')) {
+            const lm = part.match(/^\[([^\]\n]+)\]\((https?:\/\/[^\s)\n]+)\)$/);
+            if (lm) {
+                const a = document.createElement('a');
+                a.href = lm[2];
+                a.target = '_blank';
+                a.rel = 'noopener noreferrer';
+                a.textContent = lm[1];
+                parent.appendChild(a);
+            } else {
+                parent.appendChild(document.createTextNode(part));
+            }
+        } else if (part.startsWith('***') && part.endsWith('***') && part.length >= 6) {
+            const strong = document.createElement('strong');
+            const em = document.createElement('em');
+            em.textContent = part.slice(3, -3);
+            strong.appendChild(em);
+            parent.appendChild(strong);
         } else if (part.startsWith('**') && part.endsWith('**') && part.length >= 4) {
             const strong = document.createElement('strong');
             strong.textContent = part.slice(2, -2);
             parent.appendChild(strong);
+        } else if (part.startsWith('~~') && part.endsWith('~~') && part.length >= 4) {
+            const del = document.createElement('del');
+            del.textContent = part.slice(2, -2);
+            parent.appendChild(del);
+        } else if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
+            const em = document.createElement('em');
+            em.textContent = part.slice(1, -1);
+            parent.appendChild(em);
         } else {
             parent.appendChild(document.createTextNode(part));
         }
     });
 }
 
+function splitMdTableRow(line) {
+    const s = String(line || '').trim().replace(/^\|/, '').replace(/\|$/, '');
+    return s.split('|').map(cell => cell.trim());
+}
+
+function isMdTableSep(line) {
+    const t = String(line || '').trim();
+    if (!t.includes('|') && !t.includes('-')) return false;
+    const cells = splitMdTableRow(t);
+    return cells.length > 0 && cells.every(c => /^:?-{2,}:?$/.test(c));
+}
+
+function parseMdTableAligns(line) {
+    return splitMdTableRow(line).map(c => {
+        const left = c.startsWith(':');
+        const right = c.endsWith(':');
+        if (left && right) return 'center';
+        if (right) return 'right';
+        return 'left';
+    });
+}
+
 function buildSafeAiDom(rawText) {
     const container = document.createElement('div');
     container.className = 'ai-rendered';
-    const segments = String(rawText).split(/(```[\s\S]*?```)/g);
+    const normalized = String(rawText ?? '').replace(/\r\n?/g, '\n');
+    const segments = normalized.split(/(```[\s\S]*?(?:```|$))/g);
+
     segments.forEach(seg => {
         if (!seg) return;
-        if (seg.startsWith('```') && seg.endsWith('```')) {
-            const inner = seg.slice(3, -3).replace(/^[a-zA-Z0-9_-]+\n/, '');
+        if (seg.startsWith('```')) {
+            let inner = seg.slice(3);
+            if (inner.endsWith('```')) inner = inner.slice(0, -3);
+            inner = inner.replace(/^[a-zA-Z0-9_+-]*\n/, '');
             const pre = document.createElement('pre');
             const code = document.createElement('code');
             code.textContent = inner.replace(/^\n+|\n+$/g, '');
@@ -3610,42 +3773,142 @@ function buildSafeAiDom(rawText) {
             container.appendChild(pre);
             return;
         }
-        let listEl = null;
-        let listTag = '';
-        const flush = () => { if (listEl) { container.appendChild(listEl); listEl = null; listTag = ''; } };
-        seg.split(/\r?\n/).forEach(line => {
-            const t = line.trim();
-            if (!t) { flush(); return; }
-            const hm = t.match(/^(#{1,3})\s+(.+)$/);
+
+        const lines = seg.split('\n');
+        let i = 0;
+        while (i < lines.length) {
+            const line = lines[i];
+            const trimmed = line.trim();
+            if (!trimmed) { i++; continue; }
+
+            if (/^(-{3,}|\*{3,}|_{3,})$/.test(trimmed)) {
+                container.appendChild(document.createElement('hr'));
+                i++;
+                continue;
+            }
+
+            const hm = trimmed.match(/^(#{1,6})\s+(.+)$/);
             if (hm) {
-                flush();
                 const h = document.createElement(`h${hm[1].length}`);
                 appendAiInlineNodes(h, hm[2]);
                 container.appendChild(h);
-                return;
+                i++;
+                continue;
             }
-            const ulm = t.match(/^[-*]\s+(.+)$/);
-            if (ulm) {
-                if (listTag !== 'ul') { flush(); listEl = document.createElement('ul'); listTag = 'ul'; }
-                const li = document.createElement('li');
-                appendAiInlineNodes(li, ulm[1]);
-                listEl.appendChild(li);
-                return;
+
+            if (i + 1 < lines.length && trimmed.includes('|') && isMdTableSep(lines[i + 1])) {
+                const headers = splitMdTableRow(trimmed);
+                const aligns = parseMdTableAligns(lines[i + 1]);
+                const wrap = document.createElement('div');
+                wrap.className = 'ai-md-table-wrap';
+                const table = document.createElement('table');
+                const thead = document.createElement('thead');
+                const headTr = document.createElement('tr');
+                headers.forEach((cell, idx) => {
+                    const th = document.createElement('th');
+                    if (aligns[idx]) th.style.textAlign = aligns[idx];
+                    appendAiInlineNodes(th, cell);
+                    headTr.appendChild(th);
+                });
+                thead.appendChild(headTr);
+                table.appendChild(thead);
+
+                const tbody = document.createElement('tbody');
+                i += 2;
+                while (i < lines.length) {
+                    const rowTrim = lines[i].trim();
+                    if (!rowTrim || !rowTrim.includes('|')) break;
+                    const rowCells = splitMdTableRow(rowTrim);
+                    const tr = document.createElement('tr');
+                    for (let c = 0; c < headers.length; c++) {
+                        const td = document.createElement('td');
+                        if (aligns[c]) td.style.textAlign = aligns[c];
+                        appendAiInlineNodes(td, rowCells[c] || '');
+                        tr.appendChild(td);
+                    }
+                    tbody.appendChild(tr);
+                    i++;
+                }
+                table.appendChild(tbody);
+                wrap.appendChild(table);
+                container.appendChild(wrap);
+                continue;
             }
-            const olm = t.match(/^\d+\.\s+(.+)$/);
-            if (olm) {
-                if (listTag !== 'ol') { flush(); listEl = document.createElement('ol'); listTag = 'ol'; }
-                const li = document.createElement('li');
-                appendAiInlineNodes(li, olm[1]);
-                listEl.appendChild(li);
-                return;
+
+            if (/^>\s?/.test(trimmed)) {
+                const bq = document.createElement('blockquote');
+                const bqLines = [];
+                while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
+                    bqLines.push(lines[i].trim().replace(/^>\s?/, ''));
+                    i++;
+                }
+                const bqInner = buildSafeAiDom(bqLines.join('\n'));
+                while (bqInner.firstChild) bq.appendChild(bqInner.firstChild);
+                container.appendChild(bq);
+                continue;
             }
-            flush();
+
+            const listMatch = line.match(/^(\s*)([-*+]|\d+\.)\s+(.+)$/);
+            if (listMatch) {
+                const rootTag = /\d+\./.test(listMatch[2]) ? 'ol' : 'ul';
+                const rootList = document.createElement(rootTag);
+                const stack = [{ indent: listMatch[1].length, el: rootList, tag: rootTag }];
+
+                while (i < lines.length) {
+                    const lm = lines[i].match(/^(\s*)([-*+]|\d+\.)\s+(.+)$/);
+                    if (!lm) break;
+                    const indent = lm[1].length;
+                    const tag = /\d+\./.test(lm[2]) ? 'ol' : 'ul';
+                    let itemText = lm[3];
+                    const taskMatch = itemText.match(/^\[( |x|X)\]\s+(.*)$/);
+
+                    while (stack.length > 1 && indent < stack[stack.length - 1].indent) {
+                        stack.pop();
+                    }
+                    const top = stack[stack.length - 1];
+                    if (indent > top.indent && top.el.lastElementChild) {
+                        const sub = document.createElement(tag);
+                        top.el.lastElementChild.appendChild(sub);
+                        stack.push({ indent, el: sub, tag });
+                    } else if (tag !== top.tag && stack.length === 1) {
+                        break;
+                    }
+
+                    const li = document.createElement('li');
+                    if (taskMatch) {
+                        li.appendChild(document.createTextNode(taskMatch[1].toLowerCase() === 'x' ? '☑ ' : '☐ '));
+                        itemText = taskMatch[2];
+                    }
+                    appendAiInlineNodes(li, itemText);
+                    stack[stack.length - 1].el.appendChild(li);
+                    i++;
+                }
+                container.appendChild(rootList);
+                continue;
+            }
+
             const p = document.createElement('p');
-            appendAiInlineNodes(p, t);
-            container.appendChild(p);
-        });
-        flush();
+            let firstLine = true;
+            while (i < lines.length) {
+                const cur = lines[i];
+                const curT = cur.trim();
+                if (!curT) break;
+                if (
+                    /^(#{1,6})\s+/.test(curT) ||
+                    /^(-{3,}|\*{3,}|_{3,})$/.test(curT) ||
+                    /^>\s?/.test(curT) ||
+                    /^(\s*)([-*+]|\d+\.)\s+/.test(cur) ||
+                    (i + 1 < lines.length && curT.includes('|') && isMdTableSep(lines[i + 1]))
+                ) {
+                    break;
+                }
+                if (!firstLine) p.appendChild(document.createElement('br'));
+                appendAiInlineNodes(p, curT);
+                firstLine = false;
+                i++;
+            }
+            if (p.childNodes.length) container.appendChild(p);
+        }
     });
     return container;
 }
@@ -3913,8 +4176,12 @@ document.getElementById('ai-res-copy').addEventListener('click', async () => {
     try {
         await navigator.clipboard.writeText(lastAiResultText);
         const btn = document.getElementById('ai-res-copy');
-        btn.textContent = 'Đã chép';
-        setTimeout(() => { btn.textContent = 'Sao chép'; }, 1400);
+        btn.classList.add('copied');
+        btn.title = 'Đã chép';
+        setTimeout(() => {
+            btn.classList.remove('copied');
+            btn.title = 'Sao chép';
+        }, 1400);
     } catch {}
 });
 document.getElementById('ai-result-modal').addEventListener('click', e => {

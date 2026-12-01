@@ -25,7 +25,9 @@
             items: [
                 { icon: '💬', label: 'SMS', href: 'sms/index.html' },
                 { icon: '⏱', label: 'Sched.', href: 'notify/index.html' },
-                { icon: '🗄️', label: 'DB', href: 'db/index.html' }
+                { icon: '🗄️', label: 'DB', href: 'db/index.html' },
+                { icon: '📋', label: 'Log', href: 'log/index.html' },
+                { icon: '✨', label: 'AI', href: 'ai/index.html' }
             ]
         }
     ];

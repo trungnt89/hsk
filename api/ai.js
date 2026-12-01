@@ -1,8 +1,7 @@
 import crypto from 'crypto';
-import { GoogleGenAI } from '@google/genai';
 import * as util from './com/sheet.js';
 
-const GEMINI_MODEL = 'gemini-4-hydrogen';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 
@@ -29,27 +28,48 @@ async function callGemini(prompt, systemInstruction) {
     throw Object.assign(new Error('GEMINI_API_KEY is not configured'), { statusCode: 500 });
   }
 
-  const ai = new GoogleGenAI({
-    apiKey,
-    httpOptions: {
-      headers: {
-        'User-Agent': 'aistudio-build',
-      },
-    },
-  });
-
-  const params = {
-    model: GEMINI_MODEL,
-    contents: prompt,
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`;
+  const payload = {
+    contents: [{ parts: [{ text: prompt }] }],
   };
   if (systemInstruction) {
-    params.config = { systemInstruction };
+    payload.systemInstruction = { parts: [{ text: systemInstruction }] };
   }
 
-  const response = await ai.models.generateContent(params);
-  const text = response?.text?.trim();
+  const response = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(45000),
+  });
+
+  let json = null;
+  try {
+    json = await response.json();
+  } catch {
+    json = null;
+  }
+
+  if (!response.ok) {
+    const msg = json?.error?.message || response.statusText || 'Gemini upstream error';
+    throw Object.assign(new Error(`Gemini Error: ${msg}`), {
+      statusCode: response.status >= 400 ? response.status : 502,
+    });
+  }
+
+  const parts = json?.candidates?.[0]?.content?.parts;
+  const text = Array.isArray(parts)
+    ? parts.map((p) => p?.text || '').join('').trim()
+    : '';
   if (!text) {
-    throw Object.assign(new Error('Gemini returned an empty response'), { statusCode: 502 });
+    const finishReason = json?.candidates?.[0]?.finishReason;
+    const msg = finishReason
+      ? `Gemini returned an empty response (${finishReason})`
+      : 'Gemini returned an empty response';
+    throw Object.assign(new Error(msg), { statusCode: 502 });
   }
 
   return { ai: 'gemini', model: GEMINI_MODEL, result: text };

@@ -9,7 +9,8 @@ const CHAT_ID = "8536107228";
 const TARGET_URL = "https://m.lophoctiengnhat.com/free-moi-ngay-mot-bai-dokkai-n1.html";
 // EX : https://hsk-gilt.vercel.app/api/image?url=https:/hsk-gilt.vercel.app/nikki/index.html
 
-export default async function handler(req, res) {
+function handler(req, res) {
+//export default async function handler(req, res) {
   // Cấu hình CORS để cho phép gọi từ giao diện web
   res.setHeader('Access-Control-Allow-Credentials', true);
   res.setHeader('Access-Control-Allow-Origin', '*');

@@ -1796,7 +1796,8 @@ let listFilter = ALLOWED_LIST_FILTERS.includes(store.get("cca.listFilter", "all"
 let page = Math.max(1, Number(store.get("cca.page", 1)) || 1);
 let activeQ = store.get("cca.activeQ", null);
 let isCheckedMode = Boolean(store.get("cca.checkedMode", false));
-let wrongOnly = isCheckedMode && Boolean(store.get("cca.wrongOnly", false));
+let wrongOnly = Boolean(store.get("cca.wrongOnly", false));
+const wrongOnlyIds = new Set((store.get("cca.wrongOnlyIds", []) || []).map(Number));
 
 const legacyAnswers = store.get("cca.answers", {});
 const picks = store.get("cca.picks", {}); // n -> [...] (choice) or {k: v} (matrix/dropdown)
@@ -2222,9 +2223,13 @@ function getFiltered(){
     if (listFilter === "todo" && hasAns) return false;
     if (listFilter === "done" && !hasAns) return false;
     if (listFilter === "pinned" && !isPinned) return false;
-    if (isCheckedMode && wrongOnly) {
-      const ev = evaluateQuestion(q);
-      if (!ev.hasSelection || ev.ok) return false;
+    if (wrongOnly) {
+      if (wrongOnlyIds.size > 0) {
+        if (!wrongOnlyIds.has(q.n)) return false;
+      } else {
+        const ev = evaluateQuestion(q);
+        if (!ev.hasSelection || ev.ok) return false;
+      }
     }
     if (!term) return true;
     if (/^\d+$/.test(term)) return String(q.n) === term;
@@ -2408,7 +2413,7 @@ function render(scrollToTop = false){
   $("#list").innerHTML = html;
   const emptyEl = $("#empty");
   if (emptyEl) {
-    emptyEl.textContent = (isCheckedMode && wrongOnly && !searchTerm)
+    emptyEl.textContent = (wrongOnly && !searchTerm)
       ? "Không có câu nào làm sai."
       : "Không có câu hỏi nào khớp bộ lọc.";
     emptyEl.style.display = total ? "none" : "block";
@@ -2542,7 +2547,7 @@ function applyCheckedCardState(card, q){
     return;
   }
   const ev = evaluateQuestion(q);
-  const shouldReveal = ev.hasSelection;
+  const shouldReveal = ev.hasSelection && !wrongOnly;
   card.classList.add("locked-check");
   card.classList.toggle("revealed", shouldReveal);
   card.querySelectorAll(".dd, .yn").forEach(d => d.disabled = true);
@@ -2618,31 +2623,43 @@ function stats(){
     checkBtn.textContent = isCheckedMode ? "✓ Sửa tiếp" : "✓ Kiểm tra";
   }
   if (wrongBtn) {
-    wrongBtn.classList.toggle("show", isCheckedMode);
-    wrongBtn.classList.toggle("active", isCheckedMode && wrongOnly);
-    wrongBtn.disabled = !isCheckedMode || (!wrongOnly && wrong === 0);
-    wrongBtn.textContent = `Xem câu sai (${wrong})`;
-    wrongBtn.title = (isCheckedMode && wrongOnly)
-      ? "Nhấn lại để xem toàn bộ danh sách"
+    const showWrongBtn = isCheckedMode || wrongOnly;
+    const displayWrongCount = wrongOnly && wrongOnlyIds.size > 0 ? wrongOnlyIds.size : wrong;
+    wrongBtn.classList.toggle("show", showWrongBtn);
+    wrongBtn.classList.toggle("active", wrongOnly);
+    wrongBtn.disabled = !showWrongBtn || (!wrongOnly && wrong === 0);
+    wrongBtn.textContent = wrongOnly ? `✕ Bỏ xem sai (${displayWrongCount})` : `Xem câu sai (${wrong})`;
+    wrongBtn.title = wrongOnly
+      ? "Nhấn để bỏ lọc câu sai và quay về danh sách ban đầu"
       : "Liệt kê tất cả các câu đã làm sai";
   }
 }
 
 function toggleCheckAll(){
   isCheckedMode = !isCheckedMode;
-  if (!isCheckedMode) {
-    wrongOnly = false;
-    store.set("cca.wrongOnly", false);
-  }
   store.set("cca.checkedMode", isCheckedMode);
   stats();
   render(false);
 }
 
 function toggleWrongOnly(){
-  if (!isCheckedMode) return;
+  if (!isCheckedMode && !wrongOnly) return;
   wrongOnly = !wrongOnly;
+  if (wrongOnly) {
+    wrongOnlyIds.clear();
+    DATA.forEach(q => {
+      const ev = evaluateQuestion(q);
+      if (ev.hasSelection && !ev.ok) {
+        wrongOnlyIds.add(q.n);
+      }
+    });
+    ansIds.clear();
+    store.set("cca.ansIds", []);
+  } else {
+    wrongOnlyIds.clear();
+  }
   store.set("cca.wrongOnly", wrongOnly);
+  store.set("cca.wrongOnlyIds", Array.from(wrongOnlyIds));
   page = 1;
   setActiveQ(null);
   stats();
@@ -2714,6 +2731,7 @@ async function resetAll(){
 
   isCheckedMode = false;
   wrongOnly = false;
+  wrongOnlyIds.clear();
   ansIds.clear();
   if (listFilter === "done") {
     listFilter = "all";
@@ -2721,6 +2739,7 @@ async function resetAll(){
   }
   store.set("cca.checkedMode", false);
   store.set("cca.wrongOnly", false);
+  store.set("cca.wrongOnlyIds", []);
   store.set("cca.picks", {});
   store.set("cca.answers", {});
   store.set("cca.ansIds", []);

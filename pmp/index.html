@@ -2311,6 +2311,7 @@ let currentPage = 1;
 let initialUrlPage = null;
 let isCheckedMode = false;
 let wrongOnly = false;
+const wrongOnlyIds = new Set();
 let activeQid = null;
 const flippedIds = new Set();
 const shownAnsIds = new Set();
@@ -2333,7 +2334,8 @@ function saveLocalPrefs() {
             page: currentPage,
             q: searchEl ? searchEl.value : '',
             checkedMode: isCheckedMode,
-            wrongOnly: isCheckedMode && wrongOnly,
+            wrongOnly: wrongOnly,
+            wrongOnlyIds: Array.from(wrongOnlyIds),
             flippedIds: Array.from(flippedIds),
             shownAnsIds: Array.from(shownAnsIds)
         };
@@ -2616,7 +2618,7 @@ function applyCheckedCardState(q) {
 
     const ev = evaluateQuestion(q);
     card.classList.add('locked-check');
-    card.classList.toggle('revealed', ev.hasSelection);
+    card.classList.toggle('revealed', !wrongOnly && ev.hasSelection);
     card.classList.toggle('show-ans', isAnsShown);
     if (resultBadge) {
         if (!ev.hasSelection) {
@@ -2634,7 +2636,7 @@ function applyAnswerHighlightForQuestion(q) {
     if (!q) return;
     const isAnsActive = isQuestionAnsShown(q.id);
     const ev = evaluateQuestion(q);
-    const revealCorrect = isAnsActive || (isCheckedMode && ev.hasSelection);
+    const revealCorrect = isAnsActive || (isCheckedMode && !wrongOnly && ev.hasSelection);
     const correctList = parseAnsList(q.answer);
 
     document.querySelectorAll(`.opt[data-qid="${q.id}"]`).forEach(el => {
@@ -2807,17 +2809,26 @@ async function translateQuestion(q) {
 
 function toggleCheckAll() {
     isCheckedMode = !isCheckedMode;
-    if (!isCheckedMode) {
-        wrongOnly = false;
-    }
     saveLocalPrefs();
     updateCountsOnly();
     render(true);
 }
 
 function toggleWrongOnly() {
-    if (!isCheckedMode) return;
+    if (!isCheckedMode && !wrongOnly) return;
     wrongOnly = !wrongOnly;
+    if (wrongOnly) {
+        wrongOnlyIds.clear();
+        currentData.forEach(q => {
+            const ev = evaluateQuestion(q);
+            if (ev.hasSelection && !ev.ok) {
+                wrongOnlyIds.add(String(q.id));
+            }
+        });
+        shownAnsIds.clear();
+    } else {
+        wrongOnlyIds.clear();
+    }
     idx = 0;
     currentPage = 1;
     setActiveCard(null);
@@ -2915,6 +2926,7 @@ async function resetAll() {
 
     isCheckedMode = false;
     wrongOnly = false;
+    wrongOnlyIds.clear();
     shownAnsIds.clear();
     if (state.listFilter === 'done') {
         state.listFilter = 'all';
@@ -2961,6 +2973,8 @@ function changeExamSet(v) {
     state.set = v;
     idx = 0;
     currentPage = 1;
+    wrongOnly = false;
+    wrongOnlyIds.clear();
     flippedIds.clear();
     shownAnsIds.clear();
     setActiveCard(null);
@@ -3157,9 +3171,13 @@ function update() {
         if (state.listFilter === 'done' && !hasAns) return false;
         if (state.listFilter === 'todo' && hasAns) return false;
         if (state.listFilter === 'pinned' && !isPinned) return false;
-        if (isCheckedMode && wrongOnly) {
-            const ev = evaluateQuestion(q);
-            if (!ev.hasSelection || ev.ok) return false;
+        if (wrongOnly) {
+            if (wrongOnlyIds.size > 0) {
+                if (!wrongOnlyIds.has(String(q.id))) return false;
+            } else {
+                const ev = evaluateQuestion(q);
+                if (!ev.hasSelection || ev.ok) return false;
+            }
         }
 
         if (!term) return true;
@@ -3215,7 +3233,7 @@ function render(preserveScroll = false) {
     if (total === 0) {
         container.innerHTML = '';
         if (emptyEl) {
-            emptyEl.textContent = (isCheckedMode && wrongOnly && !searchTerm)
+            emptyEl.textContent = (wrongOnly && !searchTerm)
                 ? 'Không có câu nào làm sai.'
                 : 'Không có câu hỏi nào khớp bộ lọc.';
             emptyEl.style.display = 'block';
@@ -3514,12 +3532,14 @@ function updateStudyProgressBar(done, right, wrong, total) {
         checkBtn.textContent = isCheckedMode ? '✓ Sửa tiếp' : '✓ Kiểm tra';
     }
     if (wrongBtn) {
-        wrongBtn.classList.toggle('show', isCheckedMode);
-        wrongBtn.classList.toggle('active', isCheckedMode && wrongOnly);
-        wrongBtn.disabled = !isCheckedMode || (!wrongOnly && safeWrong === 0);
-        wrongBtn.textContent = `Xem câu sai (${safeWrong})`;
-        wrongBtn.title = (isCheckedMode && wrongOnly)
-            ? 'Nhấn lại để xem toàn bộ danh sách'
+        const showWrongBtn = isCheckedMode || wrongOnly;
+        const displayWrongCount = wrongOnly && wrongOnlyIds.size > 0 ? wrongOnlyIds.size : safeWrong;
+        wrongBtn.classList.toggle('show', showWrongBtn);
+        wrongBtn.classList.toggle('active', wrongOnly);
+        wrongBtn.disabled = !showWrongBtn || (!wrongOnly && safeWrong === 0);
+        wrongBtn.textContent = wrongOnly ? `✕ Bỏ xem sai (${displayWrongCount})` : `Xem câu sai (${safeWrong})`;
+        wrongBtn.title = wrongOnly
+            ? 'Nhấn để bỏ lọc câu sai và quay về danh sách ban đầu'
             : 'Liệt kê tất cả các câu đã làm sai';
     }
 }
@@ -3585,7 +3605,11 @@ async function startApp() {
         searchInput.value = localPrefs.q;
     }
     isCheckedMode = Boolean(localPrefs.checkedMode);
-    wrongOnly = isCheckedMode && Boolean(localPrefs.wrongOnly);
+    wrongOnly = Boolean(localPrefs.wrongOnly);
+    wrongOnlyIds.clear();
+    if (Array.isArray(localPrefs.wrongOnlyIds)) {
+        localPrefs.wrongOnlyIds.forEach(id => wrongOnlyIds.add(String(id)));
+    }
 
     state = {
         set: 'DATA_SET_1',

@@ -1419,6 +1419,15 @@
             color: var(--muted);
             cursor: pointer;
         }
+        .ai-cfg-status {
+            min-height: 18px;
+            margin-top: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--muted);
+        }
+        .ai-cfg-status.ok { color: #059669; }
+        .ai-cfg-status.err { color: #DC2626; }
         .ai-skel-line {
             height: 14px;
             border-radius: 6px;
@@ -1799,7 +1808,8 @@
         </label>
         <label class="ai-field-lbl" for="ai-cfg-prompt">Câu prompt gửi kèm thông tin câu hỏi</label>
         <textarea class="ai-prompt-box" id="ai-cfg-prompt"></textarea>
-        <div class="confirm-actions" style="margin-top: 14px; justify-content: space-between;">
+        <div class="ai-cfg-status" id="ai-cfg-status" aria-live="polite"></div>
+        <div class="confirm-actions" style="margin-top: 10px; justify-content: space-between;">
             <button type="button" class="confirm-btn cancel" id="ai-cfg-reset-default">Mặc định</button>
             <div style="display:flex; gap:8px;">
                 <button type="button" class="confirm-btn cancel" id="ai-cfg-cancel">Đóng</button>
@@ -3668,7 +3678,10 @@ async function startApp() {
 
     update();
 
-    const sheetQaResult = await loadQaFromSheet();
+    const [sheetQaResult, sheetPromptResult] = await Promise.all([
+        loadQaFromSheet(),
+        loadAiSettingsFromSheet()
+    ]);
     const dirtyToSync = [];
 
     if (sheetQaResult.ok) {
@@ -3725,41 +3738,159 @@ async function startApp() {
             await syncQaRowToSheet(item.examSet, item.qid, item.resetAns);
         }
     }
+
+    const currentAiCfg = loadAiSettings();
+    if (currentAiCfg.dirty || (sheetPromptResult && sheetPromptResult.ok && !sheetPromptResult.found)) {
+        await saveAiSettingsToSheet(currentAiCfg);
+    }
 }
 
 const AI_API_URL = '/api/ai';
-const AI_SETTINGS_STORAGE_KEY = 'quiz_ai_settings_v1';
+const AI_PROMPT_SHEET_ID = '1VrTQvaJlLOwZwyKfuIxueRCCz4lCdve0Vk6_-EbQASE';
+const AI_PROMPT_SHEET_NAME = 'PROMT';
+const AI_PROMPT_ROW_ID = 'PMP';
+const PROMT_SHEET_HEADERS = ['ID', 'PROMPT', 'AI', 'FALLBACK', 'UPDATE_TIME'];
+const AI_SETTINGS_STORAGE_KEY = 'pmp_ai_settings_v1';
+const LEGACY_AI_SETTINGS_STORAGE_KEY = 'quiz_ai_settings_v1';
 const DEFAULT_AI_PROMPT = 'hãy đọc câu hỏi và câu trả lời sau và lấy ví dụ minh họa cho từng đáp án trong câu hỏi.';
 const aiResultCache = new Map();
 let activeAiQuestionId = null;
 let activeAiAbortController = null;
 let aiModalElapsedTimer = null;
 let lastAiResultText = '';
+let promtSheetLoaded = false;
+let promtSheetHasHeader = false;
+let promtSheetColMap = { id: 0, prompt: 1, ai: 2, fallback: 3, updateTime: 4 };
 
 function loadAiSettings() {
-    const def = { ai: 'deepseek', prompt: DEFAULT_AI_PROMPT, fallback: false };
+    const def = { ai: 'deepseek', prompt: DEFAULT_AI_PROMPT, fallback: false, dirty: false };
     try {
-        const raw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY);
+        const raw = localStorage.getItem(AI_SETTINGS_STORAGE_KEY) || localStorage.getItem(LEGACY_AI_SETTINGS_STORAGE_KEY);
         if (!raw) return def;
         const parsed = JSON.parse(raw);
         return {
             ai: parsed && parsed.ai === 'gemini' ? 'gemini' : 'deepseek',
             prompt: parsed && typeof parsed.prompt === 'string' && parsed.prompt.trim() ? parsed.prompt : DEFAULT_AI_PROMPT,
-            fallback: Boolean(parsed && parsed.fallback)
+            fallback: Boolean(parsed && parsed.fallback),
+            dirty: Boolean(parsed && parsed.dirty)
         };
     } catch {
         return def;
     }
 }
 
-function saveAiSettings(next) {
+function saveAiSettings(next, dirty = false) {
+    const clean = {
+        ai: next && next.ai === 'gemini' ? 'gemini' : 'deepseek',
+        prompt: String((next && next.prompt) || '').trim() || DEFAULT_AI_PROMPT,
+        fallback: Boolean(next && next.fallback),
+        dirty: Boolean(dirty),
+        updatedAt: Date.now()
+    };
     try {
-        localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify({
-            ai: next.ai === 'gemini' ? 'gemini' : 'deepseek',
-            prompt: String(next.prompt || '').trim() || DEFAULT_AI_PROMPT,
-            fallback: Boolean(next.fallback)
-        }));
+        localStorage.setItem(AI_SETTINGS_STORAGE_KEY, JSON.stringify(clean));
     } catch {}
+    return clean;
+}
+
+async function loadAiSettingsFromSheet() {
+    const res = await callGSheetApi({
+        act: 'read',
+        spread: AI_PROMPT_SHEET_ID,
+        sheet: AI_PROMPT_SHEET_NAME
+    });
+    if (!res.ok || !res.data || !Array.isArray(res.data.values)) {
+        return { ok: false, found: false, res };
+    }
+
+    promtSheetLoaded = true;
+    const rows = res.data.values;
+    const colMap = { id: 0, prompt: 1, ai: 2, fallback: 3, updateTime: 4 };
+    let hasHeader = false;
+
+    if (rows.length > 0) {
+        const hdr = rows[0].map(c => String(c || '').trim().toUpperCase());
+        const idIdx = hdr.findIndex(h => h === 'ID' || h === 'KEY' || h === 'APP');
+        const promptIdx = hdr.findIndex(h => h === 'PROMPT' || h === 'PROMT' || h === 'CONTENT' || h === 'VALUE');
+        if (idIdx >= 0 || promptIdx >= 0) {
+            hasHeader = true;
+            colMap.id = idIdx >= 0 ? idIdx : 0;
+            colMap.prompt = promptIdx >= 0 ? promptIdx : 1;
+            colMap.ai = hdr.indexOf('AI');
+            colMap.fallback = hdr.indexOf('FALLBACK');
+            colMap.updateTime = hdr.includes('UPDATE_TIME') ? hdr.indexOf('UPDATE_TIME') : hdr.indexOf('UPDATED_AT');
+        }
+    }
+    promtSheetHasHeader = hasHeader;
+    promtSheetColMap = colMap;
+
+    const startIdx = hasHeader ? 1 : 0;
+    for (let i = startIdx; i < rows.length; i++) {
+        const row = rows[i];
+        if (!Array.isArray(row)) continue;
+        const rowId = String(row[colMap.id] || '').trim().toUpperCase();
+        if (rowId !== AI_PROMPT_ROW_ID) continue;
+
+        const local = loadAiSettings();
+        const sheetPrompt = colMap.prompt >= 0 && row[colMap.prompt] != null ? String(row[colMap.prompt]).trim() : '';
+        const sheetAiRaw = colMap.ai >= 0 && row[colMap.ai] != null ? String(row[colMap.ai]).trim().toLowerCase() : '';
+        const sheetFallbackRaw = colMap.fallback >= 0 && row[colMap.fallback] != null ? String(row[colMap.fallback]).trim().toLowerCase() : '';
+
+        const merged = {
+            ai: (sheetAiRaw === 'gemini' || sheetAiRaw === 'deepseek') ? sheetAiRaw : local.ai,
+            prompt: sheetPrompt || local.prompt || DEFAULT_AI_PROMPT,
+            fallback: sheetFallbackRaw !== '' ? (sheetFallbackRaw === '1' || sheetFallbackRaw === 'true') : local.fallback
+        };
+        if (!local.dirty) {
+            saveAiSettings(merged, false);
+        }
+        return { ok: true, found: true, settings: local.dirty ? local : merged };
+    }
+    return { ok: true, found: false };
+}
+
+async function saveAiSettingsToSheet(next) {
+    const clean = saveAiSettings(next, true);
+    if (!promtSheetLoaded) {
+        await loadAiSettingsFromSheet();
+    }
+    if (!promtSheetHasHeader) {
+        const headerRes = await callGSheetApi({
+            act: 'add',
+            spread: AI_PROMPT_SHEET_ID,
+            sheet: AI_PROMPT_SHEET_NAME,
+            data: JSON.stringify(PROMT_SHEET_HEADERS)
+        });
+        if (headerRes.ok) {
+            promtSheetHasHeader = true;
+            promtSheetColMap = { id: 0, prompt: 1, ai: 2, fallback: 3, updateTime: 4 };
+        }
+    }
+
+    const cols = promtSheetColMap;
+    const maxCol = Math.max(cols.id, cols.prompt, cols.ai, cols.fallback, cols.updateTime, 1);
+    const rowData = new Array(maxCol + 1).fill('');
+    rowData[cols.id] = AI_PROMPT_ROW_ID;
+    rowData[cols.prompt] = clean.prompt;
+    if (cols.ai >= 0) rowData[cols.ai] = clean.ai;
+    if (cols.fallback >= 0) rowData[cols.fallback] = clean.fallback ? '1' : '0';
+    if (cols.updateTime >= 0) rowData[cols.updateTime] = new Date().toLocaleString('vi-VN');
+
+    const res = await callGSheetApi({
+        act: 'updateByPosVal',
+        pos: cols.id,
+        val: AI_PROMPT_ROW_ID,
+        spread: AI_PROMPT_SHEET_ID,
+        sheet: AI_PROMPT_SHEET_NAME,
+        data: JSON.stringify(rowData)
+    });
+
+    if (res.ok) {
+        promtSheetLoaded = true;
+        promtSheetHasHeader = true;
+        saveAiSettings(clean, false);
+    }
+    return { ok: Boolean(res.ok), res, settings: clean };
 }
 
 function appendAiInlineNodes(parent, text) {
@@ -4037,21 +4168,34 @@ function openAiSettingsModal(onSaved) {
     const modal = document.getElementById('ai-settings-modal');
     const promptEl = document.getElementById('ai-cfg-prompt');
     const fallbackEl = document.getElementById('ai-cfg-fallback');
+    const statusEl = document.getElementById('ai-cfg-status');
+    const saveBtn = document.getElementById('ai-cfg-save');
     const choiceBtns = Array.from(modal.querySelectorAll('[data-ai-choice]'));
     const current = loadAiSettings();
     let selectedAi = current.ai;
+    let userTouched = false;
 
+    const setStatus = (msg, cls = '') => {
+        if (!statusEl) return;
+        statusEl.textContent = msg || '';
+        statusEl.className = 'ai-cfg-status' + (cls ? ' ' + cls : '');
+    };
     const syncModal = () => {
         choiceBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.aiChoice === selectedAi ? 'true' : 'false'));
     };
     promptEl.value = current.prompt;
     fallbackEl.checked = current.fallback;
     syncModal();
+    setStatus('');
 
+    promptEl.oninput = () => { userTouched = true; setStatus(''); };
+    fallbackEl.onchange = () => { userTouched = true; setStatus(''); };
     choiceBtns.forEach(b => {
         b.onclick = () => {
+            userTouched = true;
             selectedAi = b.dataset.aiChoice === 'gemini' ? 'gemini' : 'deepseek';
             syncModal();
+            setStatus('');
         };
     });
 
@@ -4063,16 +4207,36 @@ function openAiSettingsModal(onSaved) {
     const onKey = e => { if (e.key === 'Escape') close(); };
 
     document.getElementById('ai-cfg-reset-default').onclick = () => {
+        userTouched = true;
         selectedAi = 'deepseek';
         fallbackEl.checked = false;
         promptEl.value = DEFAULT_AI_PROMPT;
         syncModal();
+        setStatus('');
     };
     document.getElementById('ai-cfg-cancel').onclick = close;
-    document.getElementById('ai-cfg-save').onclick = () => {
-        saveAiSettings({ ai: selectedAi, prompt: promptEl.value, fallback: fallbackEl.checked });
-        close();
-        if (typeof onSaved === 'function') onSaved();
+    saveBtn.onclick = async () => {
+        if (saveBtn.disabled) return;
+        saveBtn.disabled = true;
+        saveBtn.textContent = 'Đang lưu...';
+        setStatus('Đang lưu vào Sheet PROMT...');
+        try {
+            const syncRes = await saveAiSettingsToSheet({
+                ai: selectedAi,
+                prompt: promptEl.value,
+                fallback: fallbackEl.checked
+            });
+            if (syncRes.ok) {
+                close();
+                if (typeof onSaved === 'function') onSaved();
+            } else {
+                const errMsg = syncRes.res?.data?.error || 'Không thể lưu vào Sheet PROMT';
+                setStatus(`Đã lưu trên máy, chưa đồng bộ Sheet: ${errMsg}`, 'err');
+            }
+        } finally {
+            saveBtn.disabled = false;
+            saveBtn.textContent = 'Lưu';
+        }
     };
     const settingsDialog = modal.querySelector('.ai-settings-dialog');
     let settingsPressedInside = false;
@@ -4087,6 +4251,18 @@ function openAiSettingsModal(onSaved) {
     document.addEventListener('keydown', onKey);
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+
+    if (!current.dirty) {
+        loadAiSettingsFromSheet().then(res => {
+            if (res.ok && res.found && !userTouched && modal.classList.contains('open')) {
+                selectedAi = res.settings.ai;
+                promptEl.value = res.settings.prompt;
+                fallbackEl.checked = res.settings.fallback;
+                syncModal();
+                setStatus('Đã tải từ Sheet PROMT', 'ok');
+            }
+        });
+    }
 }
 
 function closeAiResultModal() {

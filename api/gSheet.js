@@ -59,6 +59,10 @@ export default async function handler(req, res) {
             case 'deleteByPosVal':
                 result = await util.handleDeleteByPosVal(spreadsheetId, sheetName, pos, val);
                 break;
+            case 'clearByCol':
+            case 'deleteByCol':
+                result = await util.handleClearByCol(spreadsheetId, sheetName, pos);
+                break;
             default:
                 writeLog(`[LOG] Warning: Invalid action received: ${action}`);
                 return res.status(400).json({ error: "Invalid action" });
@@ -68,7 +72,8 @@ export default async function handler(req, res) {
 
     } catch (err) {
         writeLog("[SERVER ERR]", err.message);
-        return res.status(err.code === 404 ? 404 : 500).json({ error: err.message });
+        const status = (err.code === 404 || err.code === 400) ? err.code : 500;
+        return res.status(status).json({ error: err.message });
     }
 }
 

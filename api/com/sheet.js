@@ -108,6 +108,18 @@ export async function handleDeleteByPosVal(spreadsheetId, sheetName, pos, val) {
     return { success: true, deletedRow: rowID };
 }
 
+export async function handleClearByCol(spreadsheetId, sheetName, pos) {
+    await ensureAuthenticated();
+    const colIdx = /^\d+$/.test(String(pos ?? '').trim()) ? parseInt(pos, 10) : -1;
+    if (colIdx < 0 || colIdx > 100 || !/^[a-zA-Z0-9_-]{5,128}$/.test(String(spreadsheetId || '').trim()) || !sheetName || /[!\[\]\r\n]/.test(sheetName)) {
+        throw { message: "Invalid spreadsheetId, sheetName or pos", code: 400 };
+    }
+    const toCol = i => (i >= 26 ? toCol(Math.floor(i / 26) - 1) : '') + String.fromCharCode(65 + (i % 26));
+    const col = toCol(colIdx);
+    await cachedSheetsClient.spreadsheets.values.clear({ spreadsheetId, range: `'${String(sheetName).trim().replace(/'/g, "''")}'!${col}2:${col}` });
+    return { success: true, column: col };
+}
+
 /** * Hàm ghi log tối ưu tốc độ (Realtime)
  * Sử dụng append thay vì read-then-write để giảm độ trễ API.
  */

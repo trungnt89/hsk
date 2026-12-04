@@ -399,6 +399,20 @@
             border-radius: 4px;
             box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.28);
         }
+        .vocab-hl {
+            background: #FEF08A;
+            color: #713F12;
+            border-radius: 3px;
+            padding: 0 2px;
+            border-bottom: 1.5px solid #EAB308;
+            box-decoration-break: clone;
+            -webkit-box-decoration-break: clone;
+            cursor: pointer;
+            transition: background 0.15s ease;
+        }
+        .vocab-hl:hover {
+            background: #FDE047;
+        }
         .study-progress-track {
             width: 100%;
             height: 7px;
@@ -1626,6 +1640,42 @@
         }
         .trans-status.ok { color: #15803D; }
         .trans-status.err { color: #B91C1C; }
+        .trans-toast-actions {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .trans-del {
+            width: 20px;
+            height: 20px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: #B91C1C;
+            border-radius: 5px;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(220, 38, 38, 0.28);
+            cursor: pointer;
+            flex-shrink: 0;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .trans-del svg {
+            width: 11px;
+            height: 11px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+        .trans-del:hover {
+            background: #DC2626;
+            color: #fff;
+            border-color: #DC2626;
+        }
         .trans-close {
             background: transparent;
             border: none;
@@ -3459,19 +3509,129 @@ function detectSelectionLang(text) {
     return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(text) ? 'ja' : 'en';
 }
 
+const TRANS_TOAST_DURATION_MS = 30000;
+let activeToastVocabEn = '';
+
 function hideTransToast() {
     clearTimeout(window.transToastHideTimer);
+    activeToastVocabEn = '';
     const display = document.getElementById('trans-display');
     if (display) display.style.display = 'none';
 }
 
-function scheduleTransToastHide(delayMs = 5500) {
+function scheduleTransToastHide(delayMs = TRANS_TOAST_DURATION_MS) {
     clearTimeout(window.transToastHideTimer);
     window.transToastHideTimer = setTimeout(() => {
+        activeToastVocabEn = '';
         const display = document.getElementById('trans-display');
         if (display) display.style.display = 'none';
     }, delayMs);
 }
+
+function findSavedVocabItem(rawText) {
+    const enClean = normalizeVocabText(rawText);
+    if (!enClean || !Array.isArray(state.vocab)) return null;
+    const vocabId = buildVocabRowId(enClean);
+    const lower = enClean.toLowerCase();
+    return state.vocab.find(v => v && ((v.id || buildVocabRowId(v.en)) === vocabId || normalizeVocabText(v.en).toLowerCase() === lower)) || null;
+}
+
+function renderTransToast({ srcLabel, rawEn, viText, statusText, statusClass = 'trans-status', canDelete = false }) {
+    const display = document.getElementById('trans-display');
+    if (!display) return;
+    activeToastVocabEn = normalizeVocabText(rawEn || srcLabel || '');
+    const delBtnHtml = canDelete
+        ? `<button type="button" class="trans-del" id="trans-del-btn" onclick="deleteCurrentToastVocab()" aria-label="Xóa từ vựng" title="Xóa từ vựng"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg></button>`
+        : '';
+    display.innerHTML = `
+        <div class="trans-toast-row">
+            <span class="trans-toast-left">
+                <span class="trans-src" id="trans-src-line">${escapeHtmlText(srcLabel)}</span>
+                <span class="${statusClass}" id="trans-sheet-status">${escapeHtmlText(statusText)}</span>
+            </span>
+            <span class="trans-toast-actions" id="trans-toast-actions">
+                ${delBtnHtml}
+                <button type="button" class="trans-close" onclick="hideTransToast()" aria-label="Đóng">✕</button>
+            </span>
+        </div>
+        <div class="trans-content">
+            <div class="trans-vi-main" id="trans-text">${escapeHtmlText(viText)}</div>
+        </div>
+    `;
+    display.style.display = 'flex';
+}
+
+function ensureToastDeleteButton() {
+    const actionsEl = document.getElementById('trans-toast-actions');
+    if (!actionsEl || document.getElementById('trans-del-btn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'trans-del';
+    btn.id = 'trans-del-btn';
+    btn.setAttribute('aria-label', 'Xóa từ vựng');
+    btn.title = 'Xóa từ vựng';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
+    btn.addEventListener('click', deleteCurrentToastVocab);
+    actionsEl.insertBefore(btn, actionsEl.firstChild);
+}
+
+async function deleteCurrentToastVocab() {
+    const target = findSavedVocabItem(activeToastVocabEn);
+    if (!target) {
+        hideTransToast();
+        return;
+    }
+    clearTimeout(window.transToastHideTimer);
+    const confirmed = await askVocabDeleteConfirm(target);
+    if (!confirmed) {
+        const display = document.getElementById('trans-display');
+        if (display && display.style.display === 'flex') {
+            scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
+        }
+        return;
+    }
+
+    const currentIdx = state.vocab.indexOf(target);
+    const removeIdx = currentIdx >= 0 ? currentIdx : state.vocab.findIndex(v => v && (v.id ? v.id === target.id : v.en === target.en));
+    if (removeIdx >= 0) {
+        const [removed] = state.vocab.splice(removeIdx, 1);
+        saveVocabCache(state.vocab);
+        updateVocabBadgeCount();
+        const vocabPageEl = document.getElementById('vocab-page');
+        if (vocabPageEl && vocabPageEl.style.display === 'flex') {
+            renderVocabList();
+        }
+        applyVocabHighlights();
+        if (removed) {
+            deleteVocabRowFromSheet(removed);
+        }
+    }
+    lastTranslatedSelText = '';
+    hideTransToast();
+}
+
+document.addEventListener('click', e => {
+    const mark = e.target && e.target.closest ? e.target.closest('mark.vocab-hl') : null;
+    if (!mark) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().trim().length > 0) return;
+    const saved = findSavedVocabItem(mark.textContent || '');
+    if (!saved) return;
+    if (!mark.closest('.opt')) {
+        e.stopPropagation();
+    }
+    transRequestSeq++;
+    lastTranslatedSelText = saved.en;
+    renderTransToast({
+        srcLabel: saved.en,
+        rawEn: saved.en,
+        viText: saved.vi || '',
+        statusText: `✓ ${VOCAB_SHEET_NAME}`,
+        statusClass: 'trans-status ok',
+        canDelete: true
+    });
+    scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
+});
 
 document.addEventListener('selectionchange', () => {
     const sel = window.getSelection();
@@ -3502,51 +3662,45 @@ document.addEventListener('selectionchange', () => {
         const reqSl = detectSelectionLang(currentText);
         clearTimeout(window.transToastHideTimer);
 
+        const existingSaved = findSavedVocabItem(currentText);
         const cachedHit = getCachedSelectionTranslation(currentText, reqSl);
         if (cachedHit && cachedHit.text) {
             const srcLabel = (reqSl === 'ja' && cachedHit.phonetic)
                 ? `${currentText} (${cachedHit.phonetic})`
                 : currentText;
-            display.innerHTML = `
-                <div class="trans-toast-row">
-                    <span class="trans-toast-left">
-                        <span class="trans-src" id="trans-src-line">${escapeHtmlText(srcLabel)}</span>
-                        <span class="trans-status" id="trans-sheet-status">Đang lưu...</span>
-                    </span>
-                    <button type="button" class="trans-close" onclick="hideTransToast()" aria-label="Đóng">✕</button>
-                </div>
-                <div class="trans-content">
-                    <div class="trans-vi-main" id="trans-text">${escapeHtmlText(cachedHit.text)}</div>
-                </div>
-            `;
-            display.style.display = 'flex';
-            scheduleTransToastHide(4800);
-
-            saveToVocab(currentText, cachedHit.text, activeQidLocal).then(syncRes => {
-                if (reqSeq !== transRequestSeq) return;
-                const statusNow = document.getElementById('trans-sheet-status');
-                if (statusNow) {
-                    statusNow.textContent = (syncRes && syncRes.ok) ? `✓ ${VOCAB_SHEET_NAME}` : '⚠ Lưu tạm';
-                    statusNow.className = (syncRes && syncRes.ok) ? 'trans-status ok' : 'trans-status err';
-                }
+            const alreadySynced = Boolean(existingSaved && !existingSaved.dirty);
+            renderTransToast({
+                srcLabel,
+                rawEn: currentText,
+                viText: cachedHit.text,
+                statusText: alreadySynced ? `✓ ${VOCAB_SHEET_NAME}` : 'Đang lưu...',
+                statusClass: alreadySynced ? 'trans-status ok' : 'trans-status',
+                canDelete: true
             });
+            scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
+
+            if (!alreadySynced) {
+                saveToVocab(currentText, cachedHit.text, activeQidLocal).then(syncRes => {
+                    if (reqSeq !== transRequestSeq) return;
+                    const statusNow = document.getElementById('trans-sheet-status');
+                    if (statusNow) {
+                        statusNow.textContent = (syncRes && syncRes.ok) ? `✓ ${VOCAB_SHEET_NAME}` : '⚠ Lưu tạm';
+                        statusNow.className = (syncRes && syncRes.ok) ? 'trans-status ok' : 'trans-status err';
+                    }
+                });
+            }
             return;
         }
 
         lastMaziiTranslateMeta = null;
-        display.innerHTML = `
-            <div class="trans-toast-row">
-                <span class="trans-toast-left">
-                    <span class="trans-src" id="trans-src-line">${escapeHtmlText(currentText)}</span>
-                    <span class="trans-status" id="trans-sheet-status">...</span>
-                </span>
-                <button type="button" class="trans-close" onclick="hideTransToast()" aria-label="Đóng">✕</button>
-            </div>
-            <div class="trans-content">
-                <div class="trans-vi-main" id="trans-text">Đang dịch...</div>
-            </div>
-        `;
-        display.style.display = 'flex';
+        renderTransToast({
+            srcLabel: currentText,
+            rawEn: currentText,
+            viText: 'Đang dịch...',
+            statusText: '...',
+            statusClass: 'trans-status',
+            canDelete: Boolean(existingSaved)
+        });
 
         try {
             const translated = await translateSelectionFast(currentText, reqSl);
@@ -3568,10 +3722,12 @@ document.addEventListener('selectionchange', () => {
                     statusEl.textContent = 'Đang lưu...';
                     statusEl.className = 'trans-status';
                 }
-                scheduleTransToastHide(4800);
+                scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
 
                 // Trả kết quả xong mới đẩy lưu lên Sheet chạy ngầm
-                saveToVocab(currentText, result, activeQidLocal).then(syncRes => {
+                const savePromise = saveToVocab(currentText, result, activeQidLocal);
+                ensureToastDeleteButton();
+                savePromise.then(syncRes => {
                     if (reqSeq !== transRequestSeq) return;
                     const statusNow = document.getElementById('trans-sheet-status');
                     if (statusNow) {
@@ -3585,16 +3741,137 @@ document.addEventListener('selectionchange', () => {
                     }
                 });
             } else {
-                scheduleTransToastHide(3000);
+                scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
             }
         } catch (e) {
             if (reqSeq !== transRequestSeq) return;
             const textEl = document.getElementById('trans-text');
             if (textEl) textEl.textContent = 'Lỗi kết nối API dịch.';
-            scheduleTransToastHide(3500);
+            scheduleTransToastHide(TRANS_TOAST_DURATION_MS);
         }
     }, 180);
 });
+
+let cachedVocabMatcherKey = '';
+let cachedVocabMatcher = null;
+
+function getVocabHighlightMatcher() {
+    const list = Array.isArray(state.vocab) ? state.vocab : [];
+    const key = list.map(v => `${v && v.en ? v.en : ''}=>${v && v.vi ? v.vi : ''}`).join('\n');
+    if (key === cachedVocabMatcherKey && cachedVocabMatcher !== null) {
+        return cachedVocabMatcher;
+    }
+    cachedVocabMatcherKey = key;
+
+    const viMap = new Map();
+    const terms = [];
+    for (const item of list) {
+        const clean = normalizeVocabText(item && item.en);
+        if (!clean) continue;
+        if (clean.length < 2 && /^[A-Za-z0-9_]$/.test(clean)) continue;
+        const lower = clean.toLowerCase();
+        if (!viMap.has(lower)) {
+            viMap.set(lower, String(item.vi || '').trim());
+            terms.push(clean);
+        }
+    }
+    if (terms.length === 0) {
+        cachedVocabMatcher = { re: null, viMap };
+        return cachedVocabMatcher;
+    }
+    terms.sort((a, b) => b.length - a.length);
+    const pattern = terms.slice(0, 350).map(t => escRegExp(t)).join('|');
+    cachedVocabMatcher = {
+        re: new RegExp(pattern, 'gi'),
+        viMap
+    };
+    return cachedVocabMatcher;
+}
+
+function unwrapVocabHighlights(root) {
+    if (!root) return;
+    const marks = root.querySelectorAll('mark.vocab-hl');
+    if (!marks.length) return;
+    marks.forEach(mark => {
+        const parent = mark.parentNode;
+        if (!parent) return;
+        parent.replaceChild(document.createTextNode(mark.textContent || ''), mark);
+        parent.normalize();
+    });
+}
+
+function applyVocabHighlights(rootOverride) {
+    const root = rootOverride || document.getElementById('book-page');
+    if (!root) return;
+    unwrapVocabHighlights(root);
+
+    const { re, viMap } = getVocabHighlightMatcher();
+    if (!re) return;
+
+    const targets = root.querySelectorAll('.q, .opt-text > div:first-child, .exp-body');
+    const isAsciiWordChar = ch => Boolean(ch && /[A-Za-z0-9_]/.test(ch));
+
+    targets.forEach(el => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+            acceptNode(node) {
+                if (!node.nodeValue || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+                const parent = node.parentElement;
+                if (!parent) return NodeFilter.FILTER_REJECT;
+                if (parent.closest('mark, button, select, textarea, input, .vi, .exp-vi-sub, .badge-ok, .q-vi-status')) {
+                    return NodeFilter.FILTER_REJECT;
+                }
+                return NodeFilter.FILTER_ACCEPT;
+            }
+        });
+        const textNodes = [];
+        let cur;
+        while ((cur = walker.nextNode())) {
+            textNodes.push(cur);
+        }
+        textNodes.forEach(node => {
+            const text = node.nodeValue;
+            re.lastIndex = 0;
+            const ranges = [];
+            let m;
+            while ((m = re.exec(text)) !== null) {
+                const matched = m[0];
+                if (!matched) {
+                    re.lastIndex++;
+                    continue;
+                }
+                const start = m.index;
+                const end = start + matched.length;
+                const prevChar = start > 0 ? text[start - 1] : '';
+                const nextChar = end < text.length ? text[end] : '';
+                if (isAsciiWordChar(matched[0]) && isAsciiWordChar(prevChar)) continue;
+                if (isAsciiWordChar(matched[matched.length - 1]) && isAsciiWordChar(nextChar)) continue;
+                ranges.push({ start, end, matched });
+            }
+            if (ranges.length === 0) return;
+
+            const frag = document.createDocumentFragment();
+            let lastPos = 0;
+            ranges.forEach(({ start, end, matched }) => {
+                if (start > lastPos) {
+                    frag.appendChild(document.createTextNode(text.slice(lastPos, start)));
+                }
+                const mark = document.createElement('mark');
+                mark.className = 'vocab-hl';
+                mark.textContent = matched;
+                const vi = viMap.get(matched.toLowerCase());
+                if (vi) mark.title = `Từ vựng: ${vi}`;
+                frag.appendChild(mark);
+                lastPos = end;
+            });
+            if (lastPos < text.length) {
+                frag.appendChild(document.createTextNode(text.slice(lastPos)));
+            }
+            if (node.parentNode) {
+                node.parentNode.replaceChild(frag, node);
+            }
+        });
+    });
+}
 
 function saveToVocab(en, vi, qidOverride) {
     const enClean = normalizeVocabText(en);
@@ -3616,6 +3893,7 @@ function saveToVocab(en, vi, qidOverride) {
     state.vocab.unshift(item);
     saveVocabCache(state.vocab);
     updateVocabBadgeCount();
+    applyVocabHighlights();
     const vocabPageEl = document.getElementById('vocab-page');
     if (vocabPageEl && vocabPageEl.style.display === 'flex') {
         renderVocabList();
@@ -3795,6 +4073,7 @@ async function deleteVocab(i) {
     saveVocabCache(state.vocab);
     updateVocabBadgeCount();
     renderVocabList();
+    applyVocabHighlights();
     if (removed) {
         deleteVocabRowFromSheet(removed);
     }
@@ -3819,6 +4098,7 @@ function mergeSheetVocabItems(sheetItems) {
     state.vocab = [...finalList, ...sheetArr];
     saveVocabCache(state.vocab);
     updateVocabBadgeCount();
+    applyVocabHighlights();
     return localDirty;
 }
 
@@ -4053,6 +4333,8 @@ function render(preserveScroll = false) {
     pageItems.forEach(q => {
         applyCheckedCardState(q);
     });
+
+    applyVocabHighlights(container);
 
     if (preserveScroll && viewport) {
         viewport.scrollTop = prevScrollTop;

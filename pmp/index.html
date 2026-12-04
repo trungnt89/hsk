@@ -3259,6 +3259,7 @@ async function resetAll() {
 }
 
 function changeExamSet(v) {
+    hasUserNavigatedOrAnswered = true;
     state.set = v;
     idx = 0;
     currentPage = 1;
@@ -3272,6 +3273,7 @@ function changeExamSet(v) {
 }
 
 function changeListFilter(val) {
+    hasUserNavigatedOrAnswered = true;
     state.listFilter = normalizeListFilter(val);
     state.tab = (state.listFilter === 'done') ? 'done' : 'todo';
     idx = 0;
@@ -3284,6 +3286,7 @@ function changeListFilter(val) {
 }
 
 function onSearchInput() {
+    hasUserNavigatedOrAnswered = true;
     idx = 0;
     currentPage = 1;
     setActiveCard(null);
@@ -3292,6 +3295,7 @@ function onSearchInput() {
 }
 
 function goToPage(pageNum) {
+    hasUserNavigatedOrAnswered = true;
     const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
     const target = Math.min(Math.max(1, Number(pageNum) || 1), totalPages);
     currentPage = target;
@@ -4371,6 +4375,7 @@ function togglePin(qid) {
 }
 
 function setAns(qid, k) {
+    hasUserNavigatedOrAnswered = true;
     const examSet = state.set;
     const key = examSet + qid;
     setActiveCard(qid);
@@ -4420,6 +4425,12 @@ function setAns(qid, k) {
     const ansStr = nextList.join(',');
     const levelVal = normalizeLevel(state.progress[key].diff);
     setQaCacheEntry(key, noteVal, ansStr, levelVal, true, examSet, qid);
+
+    queueCurrentPosSyncToSheet({
+        set: examSet,
+        qid: String(qid),
+        page: currentPage
+    });
 
     if (ansSyncTimers.has(key)) clearTimeout(ansSyncTimers.get(key));
     const timerId = setTimeout(() => {
@@ -4545,6 +4556,7 @@ function updateStudyProgressBar(done, right, wrong, total) {
 }
 
 function move(dir) {
+    hasUserNavigatedOrAnswered = true;
     const totalPages = Math.max(1, Math.ceil(filteredData.length / pageSize));
     if (dir === 'next') {
         if (currentPage >= totalPages) return;
@@ -4584,8 +4596,220 @@ document.getElementById('book-page').addEventListener('keydown', e => {
     }
 });
 
+const CURRENT_SHEET_ID = '1EmNpGlDC_YtE6ID2pQ-Il4DG6ee_F17xWSRIx9BzIAU';
+const CURRENT_SHEET_NAME = 'CURRENT';
+const CURRENT_ROW_ID = 'PMP';
+const CURRENT_CACHE_KEY = 'pmp_current_pos_v1';
+const CURRENT_SHEET_HEADERS = ['ID', 'SET', 'QID', 'PAGE', 'UPDATE_TIME'];
+let currentSheetLoaded = false;
+let currentSheetHasHeader = false;
+let currentSheetColMap = { id: 0, set: 1, qid: 2, page: 3, updateTime: 4 };
+let hasUserNavigatedOrAnswered = false;
+let pendingCurrentPosToSync = null;
+let currentPosSyncInFlight = false;
+
+function loadCurrentPosCache() {
+    try {
+        const raw = localStorage.getItem(CURRENT_CACHE_KEY);
+        if (!raw) return { set: '', qid: '', page: 1, dirty: false };
+        const p = JSON.parse(raw);
+        return {
+            set: normalizeExamSetParam(p?.set) || '',
+            qid: p?.qid !== undefined && p?.qid !== null ? String(p.qid).trim() : '',
+            page: Math.max(1, Number(p?.page) || 1),
+            dirty: Boolean(p?.dirty)
+        };
+    } catch {
+        return { set: '', qid: '', page: 1, dirty: false };
+    }
+}
+
+function saveCurrentPosCache(pos, dirty = false) {
+    const clean = {
+        set: normalizeExamSetParam(pos?.set) || state?.set || 'DATA_SET_1',
+        qid: pos?.qid !== undefined && pos?.qid !== null ? String(pos.qid).trim() : '',
+        page: Math.max(1, Number(pos?.page) || 1),
+        dirty: Boolean(dirty),
+        updatedAt: Date.now()
+    };
+    try {
+        localStorage.setItem(CURRENT_CACHE_KEY, JSON.stringify(clean));
+    } catch {}
+    return clean;
+}
+
+async function loadCurrentPosFromSheet() {
+    const res = await callGSheetApi({
+        act: 'read',
+        spread: CURRENT_SHEET_ID,
+        sheet: CURRENT_SHEET_NAME
+    });
+    if (!res.ok || !res.data || !Array.isArray(res.data.values)) {
+        return { ok: false, found: false, res };
+    }
+
+    currentSheetLoaded = true;
+    const rows = res.data.values;
+    const colMap = { id: 0, set: 1, qid: 2, page: 3, updateTime: 4 };
+    let hasHeader = false;
+
+    if (rows.length > 0) {
+        const hdr = rows[0].map(c => String(c || '').trim().toUpperCase());
+        const idIdx = hdr.findIndex(h => h === 'ID' || h === 'KEY' || h === 'APP');
+        const qidIdx = hdr.findIndex(h => h === 'QID' || h === 'QUESTION_ID' || h === 'CAU');
+        if (idIdx >= 0 || qidIdx >= 0) {
+            hasHeader = true;
+            colMap.id = idIdx >= 0 ? idIdx : 0;
+            const setIdx = hdr.findIndex(h => h === 'SET' || h === 'EXAM_SET' || h === 'TOPIC');
+            colMap.set = setIdx >= 0 ? setIdx : 1;
+            colMap.qid = qidIdx >= 0 ? qidIdx : 2;
+            colMap.page = hdr.indexOf('PAGE');
+            colMap.updateTime = hdr.includes('UPDATE_TIME') ? hdr.indexOf('UPDATE_TIME') : hdr.indexOf('UPDATED_AT');
+        }
+    }
+    currentSheetHasHeader = hasHeader;
+    currentSheetColMap = colMap;
+
+    const startIdx = hasHeader ? 1 : 0;
+    for (let i = startIdx; i < rows.length; i++) {
+        const row = rows[i];
+        if (!Array.isArray(row)) continue;
+        const rowId = String(row[colMap.id] || '').trim().toUpperCase();
+        if (rowId !== CURRENT_ROW_ID) continue;
+
+        const sheetSet = colMap.set >= 0 && row[colMap.set] != null ? (normalizeExamSetParam(row[colMap.set]) || String(row[colMap.set]).trim()) : '';
+        const sheetQid = colMap.qid >= 0 && row[colMap.qid] != null ? String(row[colMap.qid]).trim() : '';
+        const sheetPage = colMap.page >= 0 && row[colMap.page] != null ? Math.max(1, Number(row[colMap.page]) || 1) : 1;
+        if (!sheetQid) return { ok: true, found: false };
+
+        const sheetPos = { set: sheetSet || 'DATA_SET_1', qid: sheetQid, page: sheetPage };
+        const local = loadCurrentPosCache();
+        if (!local.dirty) {
+            saveCurrentPosCache(sheetPos, false);
+        }
+        return { ok: true, found: true, pos: local.dirty && local.qid ? local : sheetPos };
+    }
+    return { ok: true, found: false };
+}
+
+function queueCurrentPosSyncToSheet(pos) {
+    if (!pos || !pos.qid) return;
+    pendingCurrentPosToSync = saveCurrentPosCache(pos, true);
+    if (!currentPosSyncInFlight) {
+        flushCurrentPosSyncToSheet();
+    }
+}
+
+async function flushCurrentPosSyncToSheet() {
+    if (currentPosSyncInFlight) return;
+    currentPosSyncInFlight = true;
+    try {
+        while (pendingCurrentPosToSync) {
+            const target = pendingCurrentPosToSync;
+            pendingCurrentPosToSync = null;
+
+            if (!currentSheetLoaded) {
+                await loadCurrentPosFromSheet();
+            }
+            if (!currentSheetHasHeader) {
+                const headerRes = await callGSheetApi({
+                    act: 'add',
+                    spread: CURRENT_SHEET_ID,
+                    sheet: CURRENT_SHEET_NAME,
+                    data: JSON.stringify(CURRENT_SHEET_HEADERS)
+                });
+                if (headerRes.ok) {
+                    currentSheetHasHeader = true;
+                    currentSheetColMap = { id: 0, set: 1, qid: 2, page: 3, updateTime: 4 };
+                }
+            }
+
+            const cols = currentSheetColMap;
+            const maxCol = Math.max(cols.id, cols.set, cols.qid, cols.page, cols.updateTime, 1);
+            const rowData = new Array(maxCol + 1).fill('');
+            rowData[cols.id] = CURRENT_ROW_ID;
+            if (cols.set >= 0) rowData[cols.set] = target.set;
+            if (cols.qid >= 0) rowData[cols.qid] = target.qid;
+            if (cols.page >= 0) rowData[cols.page] = String(target.page || 1);
+            if (cols.updateTime >= 0) rowData[cols.updateTime] = new Date().toLocaleString('vi-VN');
+
+            const res = await callGSheetApi({
+                act: 'updateByPosVal',
+                pos: cols.id,
+                val: CURRENT_ROW_ID,
+                spread: CURRENT_SHEET_ID,
+                sheet: CURRENT_SHEET_NAME,
+                data: JSON.stringify(rowData)
+            });
+
+            if (res.ok) {
+                currentSheetLoaded = true;
+                currentSheetHasHeader = true;
+                if (!pendingCurrentPosToSync) {
+                    saveCurrentPosCache(target, false);
+                }
+            }
+        }
+    } finally {
+        currentPosSyncInFlight = false;
+    }
+}
+
+function jumpToPmpCurrentQuestion(targetSetRaw, targetQidRaw) {
+    const targetQid = String(targetQidRaw || '').trim();
+    if (!targetQid || targetQid === 'N/A') return false;
+
+    const allowedSets = ['DATA_SET_1', 'DATA_SET_2', 'DATA_SET_3', 'DATA_SET_4', 'DATA_SET_5'];
+    let targetSet = normalizeExamSetParam(targetSetRaw) || state.set;
+    if (!allowedSets.includes(targetSet) || !Array.isArray(window[targetSet]) || !window[targetSet].some(q => String(q.id) === targetQid)) {
+        const foundSet = allowedSets.find(s => Array.isArray(window[s]) && window[s].some(q => String(q.id) === targetQid));
+        if (!foundSet) return false;
+        targetSet = foundSet;
+    }
+
+    if (state.set !== targetSet) {
+        state.set = targetSet;
+        wrongOnly = false;
+        wrongOnlyIds.clear();
+        flippedIds.clear();
+        shownAnsIds.clear();
+        update();
+    }
+
+    let pos = filteredData.findIndex(q => String(q.id) === targetQid);
+    if (pos < 0) {
+        wrongOnly = false;
+        wrongOnlyIds.clear();
+        state.listFilter = 'all';
+        state.tab = 'all';
+        const searchEl = document.getElementById('q');
+        if (searchEl && searchEl.value) searchEl.value = '';
+        update();
+        pos = filteredData.findIndex(q => String(q.id) === targetQid);
+    }
+
+    if (pos < 0) return false;
+
+    const targetPage = Math.floor(pos / pageSize) + 1;
+    currentPage = targetPage;
+    idx = (targetPage - 1) * pageSize;
+    render();
+    setActiveCard(targetQid);
+    saveLocalPrefs();
+
+    requestAnimationFrame(() => {
+        const card = document.querySelector(`#book-page .multi-card[data-qid="${targetQid}"]`);
+        if (card) {
+            try { card.scrollIntoView({ behavior: 'instant', block: 'start' }); }
+            catch { card.scrollIntoView(true); }
+        }
+    });
+    return true;
+}
+
 async function startApp() {
     const localPrefs = loadLocalPrefs();
+    const localCurrentPos = loadCurrentPosCache();
     let initialUrlSet = null;
     try {
         const urlParams = new URLSearchParams(window.location.search);
@@ -4621,7 +4845,9 @@ async function startApp() {
     };
 
     const allowedSets = ['DATA_SET_1', 'DATA_SET_2', 'DATA_SET_3', 'DATA_SET_4', 'DATA_SET_5'];
-    if (initialUrlSet && allowedSets.includes(initialUrlSet)) {
+    if (localCurrentPos && localCurrentPos.set && allowedSets.includes(localCurrentPos.set)) {
+        state.set = localCurrentPos.set;
+    } else if (initialUrlSet && allowedSets.includes(initialUrlSet)) {
         state.set = initialUrlSet;
     } else if (allowedSets.includes(localPrefs.set)) {
         state.set = localPrefs.set;
@@ -4668,11 +4894,15 @@ async function startApp() {
 
     update();
     updateVocabBadgeCount();
+    if (localCurrentPos && localCurrentPos.qid) {
+        jumpToPmpCurrentQuestion(localCurrentPos.set, localCurrentPos.qid);
+    }
 
-    const [sheetQaResult, sheetPromptResult, sheetVocabResult] = await Promise.all([
+    const [sheetQaResult, sheetPromptResult, sheetVocabResult, sheetCurrentResult] = await Promise.all([
         loadQaFromSheet(),
         loadAiSettingsFromSheet(),
-        loadVocabFromSheet()
+        loadVocabFromSheet(),
+        loadCurrentPosFromSheet()
     ]);
     const dirtyToSync = [];
 
@@ -4734,6 +4964,20 @@ async function startApp() {
 
     isLoaded = true;
     update();
+
+    if (!hasUserNavigatedOrAnswered) {
+        if (sheetCurrentResult && sheetCurrentResult.ok && sheetCurrentResult.found && !localCurrentPos.dirty) {
+            jumpToPmpCurrentQuestion(sheetCurrentResult.pos.set, sheetCurrentResult.pos.qid);
+        } else if (localCurrentPos && localCurrentPos.qid) {
+            jumpToPmpCurrentQuestion(localCurrentPos.set, localCurrentPos.qid);
+        }
+    }
+
+    if (localCurrentPos.dirty && localCurrentPos.qid) {
+        queueCurrentPosSyncToSheet(localCurrentPos);
+    } else if (sheetCurrentResult && sheetCurrentResult.ok && !sheetCurrentResult.found && localCurrentPos.qid) {
+        queueCurrentPosSyncToSheet(localCurrentPos);
+    }
 
     if (dirtyToSync.length > 0) {
         for (const item of dirtyToSync) {

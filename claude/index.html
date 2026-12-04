@@ -88,6 +88,11 @@
             align-items: center;
             gap: 6px;
             flex-shrink: 0;
+            cursor: pointer;
+            transition: opacity 0.15s ease;
+        }
+        .brand:hover {
+            opacity: 0.9;
         }
         .brand-badge {
             font-size: 9.5px;
@@ -97,6 +102,28 @@
             background: linear-gradient(135deg, #F97316, #EA580C);
             color: #FFFFFF;
             letter-spacing: 0.04em;
+        }
+        .vocab-nav-btn {
+            height: 26px;
+            padding: 0 9px;
+            border-radius: 7px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.12);
+            color: #E2E8F0;
+            font-family: inherit;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .vocab-nav-btn:hover {
+            background: rgba(255, 255, 255, 0.22);
+            color: #FFFFFF;
         }
         .header-selects-row {
             padding: 0 14px 5px;
@@ -1619,17 +1646,262 @@
             font-size: 12px;
             line-height: 1.45;
         }
+
+        /* Compact light-yellow top toast for selection translation */
+        #trans-display {
+            display: none;
+            position: fixed;
+            top: calc(env(safe-area-inset-top, 0px) + 8px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: max-content;
+            min-width: 210px;
+            max-width: min(92vw, 480px);
+            background: rgba(254, 249, 195, 0.98);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            color: #1C1917;
+            border-radius: 10px;
+            font-size: 12.5px;
+            z-index: 2000;
+            box-shadow: 0 8px 22px rgba(133, 77, 14, 0.18);
+            line-height: 1.35;
+            max-height: 96px;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid #FDE047;
+            border-left: 3.5px solid #CA8A04;
+            padding: 6px 10px;
+            animation: toastDown 0.18s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes toastDown {
+            from { opacity: 0; transform: translate(-50%, -8px) scale(0.97); }
+            to { opacity: 1; transform: translate(-50%, 0) scale(1); }
+        }
+        .trans-toast-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .trans-toast-left {
+            display: inline-flex;
+            align-items: baseline;
+            gap: 6px;
+            min-width: 0;
+            flex: 1;
+            overflow: hidden;
+        }
+        .trans-src {
+            font-size: 12px;
+            font-weight: 800;
+            color: #92400E;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .trans-content {
+            overflow-y: auto;
+            -webkit-overflow-scrolling: touch;
+            margin-top: 2px;
+        }
+        .trans-vi-main {
+            font-size: 13px;
+            font-weight: 600;
+            color: #1C1917;
+            word-break: break-word;
+            line-height: 1.35;
+        }
+        .trans-status {
+            font-size: 10px;
+            font-weight: 700;
+            color: #854D0E;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+        .trans-status.ok { color: #15803D; }
+        .trans-status.err { color: #B91C1C; }
+        .trans-close {
+            background: transparent;
+            border: none;
+            color: #A16207;
+            padding: 0 2px;
+            cursor: pointer;
+            font-weight: 800;
+            font-size: 12px;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+        .trans-close:hover { color: #713F12; }
+
+        #vocab-page {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: var(--bg);
+            z-index: 3000;
+            flex-direction: column;
+            padding-top: env(safe-area-inset-top);
+            animation: slideInUp 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        @keyframes slideInUp {
+            from { transform: translateY(100%); }
+            to { transform: translateY(0); }
+        }
+        .vocab-top-bar {
+            padding: 6px 12px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            gap: 10px;
+        }
+        .vocab-close-top {
+            height: 28px;
+            padding: 0 10px;
+            border-radius: 7px;
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            background: rgba(255, 255, 255, 0.14);
+            color: #FFFFFF;
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 800;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            flex-shrink: 0;
+        }
+        .vocab-close-top:hover {
+            background: rgba(255, 255, 255, 0.24);
+        }
+        .vocab-list {
+            flex-grow: 1;
+            overflow-y: auto;
+            width: 100%;
+            max-width: 760px;
+            margin: 0 auto;
+            padding: 6px 8px calc(10px + env(safe-area-inset-bottom));
+            box-sizing: border-box;
+        }
+        .vocab-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            background: var(--card);
+            padding: 5px 8px;
+            border-radius: 8px;
+            margin-bottom: 4px;
+            border: 1px solid var(--border);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.03);
+            cursor: pointer;
+            transition: border-color 0.15s ease, box-shadow 0.15s ease;
+        }
+        .vocab-item:hover {
+            border-color: var(--primary);
+            box-shadow: 0 2px 8px rgba(37, 99, 235, 0.1);
+        }
+        .vocab-jump-highlight {
+            animation: vocabJumpPulse 1.6s ease-out;
+        }
+        @keyframes vocabJumpPulse {
+            0% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.55); }
+            100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
+        }
+        .v-main {
+            flex: 1;
+            min-width: 0;
+        }
+        .v-head {
+            display: flex;
+            align-items: baseline;
+            flex-wrap: wrap;
+            gap: 1px 6px;
+            line-height: 1.2;
+        }
+        .v-en {
+            font-size: 12.5px;
+            font-weight: 800;
+            color: var(--primary);
+            line-height: 1.22;
+            word-break: break-word;
+        }
+        .v-vi {
+            font-size: 11.5px;
+            color: var(--text-main);
+            line-height: 1.25;
+            margin-top: 1px;
+            word-break: break-word;
+        }
+        .v-meta {
+            font-size: 9.5px;
+            color: var(--muted);
+            font-weight: 600;
+            line-height: 1.15;
+            white-space: nowrap;
+        }
+        .v-del {
+            width: 24px;
+            height: 24px;
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--bad);
+            border-radius: 6px;
+            background: var(--bad-soft);
+            cursor: pointer;
+            border: 1px solid var(--bad-border);
+            flex-shrink: 0;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        .v-del svg {
+            width: 13px;
+            height: 13px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.1;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
+        .v-del:hover {
+            background: var(--bad);
+            color: #fff;
+            border-color: var(--bad);
+        }
+        .confirm-overlay-top {
+            z-index: 4000;
+        }
     </style>
 </head>
 <body>
 
+<div id="trans-display"></div>
+
+<div id="vocab-page">
+    <div class="system-header">
+        <div class="header-inner">
+            <div class="vocab-top-bar">
+                <button type="button" class="vocab-close-top" onclick="toggleVocabPage(false)" aria-label="Đóng danh sách từ vựng">✕ Đóng</button>
+                <div class="brand" style="font-size:13px; cursor:default;">
+                    <span>TỪ VỰNG</span>
+                    <span class="brand-badge" id="vocab-drawer-count">0</span>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="vocab-list" id="vocab-list-container"></div>
+</div>
+
 <header class="system-header">
     <div class="header-inner">
         <div class="nav-row">
-            <div class="brand">
+            <div class="brand" onclick="toggleVocabPage(true)" title="Nhấn để mở danh sách từ vựng">
                 <span>CLAUDE ARCHITECT</span>
                 <span class="brand-badge">PRO</span>
             </div>
+            <button type="button" class="vocab-nav-btn" id="btn-vocab-open" onclick="toggleVocabPage(true)" title="Xem danh sách từ vựng đã lưu">📚 Từ vựng (<span id="vocab-count-badge">0</span>)</button>
         </div>
         <div class="header-selects-row">
             <div class="header-selects">
@@ -1708,6 +1980,17 @@
     </div>
 </div>
 
+<div class="confirm-overlay confirm-overlay-top" id="confirm-vocab-del-modal" aria-hidden="true">
+    <div class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirm-vocab-del-title">
+        <h3 class="confirm-title" id="confirm-vocab-del-title">Xóa từ vựng?</h3>
+        <p class="confirm-desc" id="confirm-vocab-del-desc">Bạn có chắc muốn xóa từ này khỏi danh sách và Google Sheet?</p>
+        <div class="confirm-actions">
+            <button type="button" class="confirm-btn cancel" id="confirm-vocab-del-cancel">Hủy</button>
+            <button type="button" class="confirm-btn danger" id="confirm-vocab-del-ok">Xóa</button>
+        </div>
+    </div>
+</div>
+
 <div class="confirm-overlay" id="ai-settings-modal" aria-hidden="true">
     <div class="confirm-dialog ai-settings-dialog" role="dialog" aria-modal="true" aria-labelledby="ai-settings-title">
         <h3 class="confirm-title" id="ai-settings-title">Cài đặt Phân tích AI</h3>
@@ -1781,8 +2064,19 @@ const NOTE_SHEET_NAME = "NOTE";
 const EXAM_SET = "CLAUDE";
 const NOTE_SHEET_HEADERS = ["ID", "SET", "QID", "ANS", "LEVEL", "NOTE", "DỊCH", "UPDATE_TIME", "AI"];
 const CCA_QA_CACHE_KEY = "cca_qa_cache_v1";
+const VOCAB_CACHE_KEY = "cca_vocab_cache_v1";
+const VOCAB_SHEET_ID = "1BigNm2lt2Oq-Qx3YpH3uJieYw4C53g62U-zHsKX4sOU";
+const VOCAB_SHEET_NAME = "CLAUDE";
+const VOCAB_SHEET_HEADERS = ["ID", "SET", "QID", "EN", "VI", "UPDATE_TIME"];
 const ALLOWED_LIST_FILTERS = ["all", "todo", "done", "pinned"];
 const MAX_SHEET_AI_CHARS = 49000;
+
+let vocabSheetLoaded = false;
+let vocabSheetHasHeader = false;
+let vocabSheetHasExactHeader = false;
+let vocabColMap = { id: 0, set: 1, qid: 2, en: 3, vi: 4, updateTime: 5 };
+const vocabSyncChains = new Map();
+let vocabList = [];
 
 let isSheetLoaded = false;
 let hasSheetSnapshot = false;
@@ -3658,9 +3952,888 @@ document.addEventListener("keydown", e => {
   else if (e.key === "ArrowRight") movePage("next");
 });
 
+let translateQueueChain = Promise.resolve();
+const unavailableTranslateProxies = new Set();
+
+function htmlToPlainText(raw) {
+  const str = String(raw ?? "").trim();
+  if (!str) return "";
+  try {
+    const withBreaks = str.replace(/<br\s*\/?>/gi, "\n");
+    const tmp = document.createElement("div");
+    tmp.innerHTML = withBreaks;
+    return (tmp.textContent || tmp.innerText || "").trim();
+  } catch (e) {
+    return str.replace(/<[^>]*>/g, " ").trim();
+  }
+}
+
+function splitTextForTranslate(text, maxLen = 600) {
+  const clean = String(text || "").trim();
+  if (!clean) return [];
+  if (clean.length <= maxLen) return [clean];
+
+  const chunks = [];
+  let rest = clean;
+  while (rest.length > maxLen) {
+    let cut = rest.lastIndexOf("\n", maxLen);
+    if (cut < maxLen * 0.4) cut = rest.lastIndexOf(". ", maxLen);
+    if (cut < maxLen * 0.4) cut = rest.lastIndexOf(" ", maxLen);
+    if (cut < maxLen * 0.3) cut = maxLen;
+    chunks.push(rest.slice(0, cut + 1).trim());
+    rest = rest.slice(cut + 1).trim();
+  }
+  if (rest) chunks.push(rest);
+  return chunks;
+}
+
+function sleepMs(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function fetchWithTimeout(url, options = {}, timeoutMs = 12000) {
+  const hasAbort = typeof AbortController !== "undefined";
+  const controller = hasAbort ? new AbortController() : null;
+  let timerId = null;
+
+  const fetchPromise = fetch(url, {
+    ...options,
+    signal: controller ? controller.signal : undefined
+  });
+
+  const timeoutPromise = new Promise((_, reject) => {
+    timerId = setTimeout(() => {
+      if (controller) {
+        try { controller.abort(); } catch (e) {}
+      }
+      reject(new Error("Request timeout"));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([fetchPromise, timeoutPromise]);
+  } finally {
+    if (timerId) clearTimeout(timerId);
+  }
+}
+
+let lastMaziiTranslateMeta = null;
+
+function getTranslateProxyEndpoints() {
+  const endpoints = [];
+  try {
+    if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+      endpoints.push("/api/mazii");
+    }
+  } catch (e) {}
+  return endpoints.filter(url => !unavailableTranslateProxies.has(url));
+}
+
+async function translateTextsViaProxy(texts, sl = "en") {
+  const endpoints = getTranslateProxyEndpoints();
+  if (endpoints.length === 0) return null;
+
+  for (const endpoint of endpoints) {
+    try {
+      const res = await fetchWithTimeout(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ texts, sl, tl: "vi" })
+      }, 18000);
+
+      if (res.status === 404 || res.status === 405) {
+        unavailableTranslateProxies.add(endpoint);
+        continue;
+      }
+      if (!res.ok) throw new Error(`Proxy HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data || !data.ok || !Array.isArray(data.translations)) {
+        throw new Error(data?.error || "Invalid proxy translate response");
+      }
+      lastMaziiTranslateMeta = {
+        sl: data.sl || sl,
+        provider: data.provider || "mazii",
+        phonetic: data.phonetic || "",
+        dictMeanings: Array.isArray(data.dictMeanings) ? data.dictMeanings : []
+      };
+      return data.translations.map(v => String(v || "").trim());
+    } catch (err) {
+      console.warn(`[LOG] API dịch ${endpoint} lỗi:`, err);
+    }
+  }
+  return null;
+}
+
+async function fetchGoogleChunkDirect(chunk, sl = "en") {
+  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${encodeURIComponent(sl)}&tl=vi&dt=t&q=${encodeURIComponent(chunk)}`;
+  const res = await fetchWithTimeout(url, { method: "GET" }, 10000);
+  if (!res.ok) throw new Error(`Google HTTP ${res.status}`);
+  const data = await res.json();
+  if (!Array.isArray(data) || !Array.isArray(data[0])) {
+    throw new Error("Invalid Google translate response");
+  }
+  return data[0].map(s => (Array.isArray(s) && s[0] ? s[0] : "")).join("");
+}
+
+async function fetchMyMemoryChunkDirect(chunk, sl = "en") {
+  const srcLang = (!sl || sl === "auto") ? "en" : sl;
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(srcLang + "|vi")}`;
+  const res = await fetchWithTimeout(url, { method: "GET" }, 10000);
+  if (!res.ok) throw new Error(`MyMemory HTTP ${res.status}`);
+  const data = await res.json();
+  const status = Number(data?.responseStatus || 0);
+  const translated = String(data?.responseData?.translatedText || "").trim();
+  if (status && status !== 200) throw new Error(`MyMemory status ${status}`);
+  if (!translated || /^MYMEMORY WARNING:/i.test(translated)) {
+    throw new Error("MyMemory empty or limited");
+  }
+  return translated;
+}
+
+async function translatePlainTextDirectSequential(plain, sl = "en") {
+  const clean = String(plain || "").trim();
+  if (!clean) return "";
+
+  let googleErr = null;
+  try {
+    const gChunks = splitTextForTranslate(clean, 600);
+    const gParts = [];
+    for (let i = 0; i < gChunks.length; i++) {
+      let part = "";
+      let err = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          part = await fetchGoogleChunkDirect(gChunks[i], sl);
+          err = null;
+          break;
+        } catch (e) {
+          err = e;
+          if (attempt === 0) await sleepMs(450);
+        }
+      }
+      if (err) throw err;
+      gParts.push(part);
+      if (i < gChunks.length - 1) await sleepMs(140);
+    }
+    const mergedGoogle = gParts.join(" ").replace(/\s+\n/g, "\n").trim();
+    if (mergedGoogle) return mergedGoogle;
+  } catch (e) {
+    googleErr = e;
+  }
+
+  const mmChunks = splitTextForTranslate(clean, 440);
+  const mmParts = [];
+  for (let i = 0; i < mmChunks.length; i++) {
+    const part = await fetchMyMemoryChunkDirect(mmChunks[i], sl);
+    mmParts.push(part);
+    if (i < mmChunks.length - 1) await sleepMs(160);
+  }
+  const mergedMm = mmParts.join(" ").replace(/\s+\n/g, "\n").trim();
+  if (!mergedMm) throw googleErr || new Error("Empty direct translation");
+  return mergedMm;
+}
+
+function enqueueTranslateTask(taskFn) {
+  const next = translateQueueChain.catch(() => {}).then(taskFn);
+  translateQueueChain = next.catch(() => {});
+  return next;
+}
+
+const selectionTransCache = new Map();
+
+function getCachedSelectionTranslation(plain, sl = "en") {
+  const clean = normalizeVocabText(plain);
+  if (!clean) return null;
+  const cacheKey = `${sl}::${clean.toLowerCase()}`;
+  if (selectionTransCache.has(cacheKey)) {
+    return selectionTransCache.get(cacheKey);
+  }
+  const vocabId = buildVocabRowId(clean);
+  const saved = Array.isArray(vocabList)
+    ? vocabList.find(v => (v.id || buildVocabRowId(v.en)) === vocabId)
+    : null;
+  if (saved && saved.vi) {
+    const hit = { text: saved.vi, phonetic: "", cached: true };
+    selectionTransCache.set(cacheKey, hit);
+    return hit;
+  }
+  return null;
+}
+
+function setCachedSelectionTranslation(plain, sl, text, phonetic = "") {
+  const clean = normalizeVocabText(plain);
+  const vi = String(text || "").trim();
+  if (!clean || !vi) return;
+  const entry = { text: vi, phonetic: String(phonetic || ""), cached: true };
+  selectionTransCache.set(`${sl}::${clean.toLowerCase()}`, entry);
+}
+
+function firstNonEmptyPromise(promises) {
+  return new Promise((resolve, reject) => {
+    if (!promises || promises.length === 0) {
+      reject(new Error("No translation promises"));
+      return;
+    }
+    let pending = promises.length;
+    let settled = false;
+    promises.forEach(p => {
+      Promise.resolve(p).then(
+        val => {
+          if (!settled && val && String(val.text || "").trim()) {
+            settled = true;
+            resolve(val);
+            return;
+          }
+          pending--;
+          if (!settled && pending === 0) reject(new Error("All candidates returned empty"));
+        },
+        err => {
+          pending--;
+          if (!settled && pending === 0) reject(err || new Error("All candidates failed"));
+        }
+      );
+    });
+  });
+}
+
+async function translateSelectionFast(rawText, sl = "en") {
+  const plain = normalizeVocabText(htmlToPlainText(rawText));
+  if (!plain) return { text: "", phonetic: "", cached: false };
+
+  const cachedHit = getCachedSelectionTranslation(plain, sl);
+  if (cachedHit) return cachedHit;
+
+  const candidates = [];
+  candidates.push(
+    translateTextsViaProxy([plain], sl).then(res => {
+      const vi = res && res[0] ? String(res[0]).trim() : "";
+      if (!vi) throw new Error("Empty proxy");
+      return {
+        text: vi,
+        phonetic: (lastMaziiTranslateMeta && lastMaziiTranslateMeta.phonetic) ? lastMaziiTranslateMeta.phonetic : "",
+        cached: false
+      };
+    })
+  );
+
+  if (plain.length <= 700) {
+    candidates.push(
+      fetchGoogleChunkDirect(plain, sl).then(vi => {
+        const cleanVi = String(vi || "").trim();
+        if (!cleanVi) throw new Error("Empty direct");
+        return { text: cleanVi, phonetic: "", cached: false };
+      })
+    );
+  }
+
+  try {
+    const winner = await firstNonEmptyPromise(candidates);
+    setCachedSelectionTranslation(plain, sl, winner.text, winner.phonetic);
+    return winner;
+  } catch {
+    const fallbackText = await translatePlainTextDirectSequential(plain, sl);
+    if (fallbackText) {
+      setCachedSelectionTranslation(plain, sl, fallbackText, "");
+    }
+    return { text: fallbackText, phonetic: "", cached: false };
+  }
+}
+
+function translateTextSequential(rawText, sl = "en") {
+  const plain = htmlToPlainText(rawText);
+  if (!plain) return Promise.resolve("");
+
+  return enqueueTranslateTask(async () => {
+    const proxyResult = await translateTextsViaProxy([plain], sl);
+    if (proxyResult && proxyResult[0]) {
+      return proxyResult[0];
+    }
+    return await translatePlainTextDirectSequential(plain, sl);
+  });
+}
+
+function loadVocabCache() {
+  try {
+    const raw = localStorage.getItem(VOCAB_CACHE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveVocabCache(list) {
+  try {
+    localStorage.setItem(VOCAB_CACHE_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+  } catch (e) {}
+}
+
+function normalizeVocabText(raw) {
+  return String(raw || "").replace(/\s+/g, " ").trim();
+}
+
+function buildVocabRowId(enText) {
+  const clean = normalizeVocabText(enText).toLowerCase();
+  if (!clean) return "";
+  if (clean.length <= 80) return `${VOCAB_SHEET_NAME}_${clean}`;
+  let hash = 0;
+  for (let i = 0; i < clean.length; i++) {
+    hash = ((hash << 5) - hash + clean.charCodeAt(i)) | 0;
+  }
+  return `${VOCAB_SHEET_NAME}_${clean.slice(0, 60)}_${(hash >>> 0).toString(36)}`;
+}
+
+function safeSheetCellText(val) {
+  const s = String(val ?? "");
+  return /^[=+\-@]/.test(s) ? `'${s}` : s;
+}
+
+function updateVocabBadgeCount() {
+  const countStr = String(Array.isArray(vocabList) ? vocabList.length : 0);
+  const el = document.getElementById("vocab-count-badge");
+  if (el) el.textContent = countStr;
+  const drawerEl = document.getElementById("vocab-drawer-count");
+  if (drawerEl) drawerEl.textContent = countStr;
+}
+
+function enqueueVocabSync(vocabId, taskFn) {
+  const key = String(vocabId || "_default");
+  const prev = vocabSyncChains.get(key) || Promise.resolve();
+  const next = prev.catch(() => {}).then(taskFn);
+  vocabSyncChains.set(key, next);
+  next.finally(() => {
+    if (vocabSyncChains.get(key) === next) {
+      vocabSyncChains.delete(key);
+    }
+  });
+  return next;
+}
+
+async function loadVocabFromSheet() {
+  const res = await callGSheetApi({
+    act: "read",
+    spread: VOCAB_SHEET_ID,
+    sheet: VOCAB_SHEET_NAME
+  });
+  if (!res.ok || !res.data || !Array.isArray(res.data.values)) {
+    return { ok: false, items: [] };
+  }
+
+  vocabSheetLoaded = true;
+  const rows = res.data.values;
+  const colMap = { id: 0, set: 1, qid: 2, en: 3, vi: 4, updateTime: 5 };
+  let startIdx = 0;
+
+  if (rows.length > 0) {
+    const hdr = rows[0].map(c => String(c || "").trim().toUpperCase());
+    const idIdx = hdr.findIndex(h => h === "ID" || h === "KEY");
+    const enIdx = hdr.findIndex(h => h === "EN" || h === "WORD" || h === "TEXT" || h === "ENGLISH");
+    const viIdx = hdr.findIndex(h => h === "VI" || h === "MEANING" || h === "DỊCH" || h === "DICH" || h === "VIETNAMESE");
+    if (idIdx >= 0 || enIdx >= 0 || viIdx >= 0) {
+      startIdx = 1;
+      vocabSheetHasHeader = true;
+      colMap.id = idIdx;
+      colMap.set = hdr.indexOf("SET");
+      colMap.qid = hdr.indexOf("QID");
+      colMap.en = enIdx >= 0 ? enIdx : (idIdx >= 0 ? 3 : 0);
+      colMap.vi = viIdx >= 0 ? viIdx : (idIdx >= 0 ? 4 : 1);
+      colMap.updateTime = hdr.includes("UPDATE_TIME") ? hdr.indexOf("UPDATE_TIME") : (hdr.includes("TIME") ? hdr.indexOf("TIME") : hdr.indexOf("UPDATED_AT"));
+      vocabSheetHasExactHeader = VOCAB_SHEET_HEADERS.every((h, i) => hdr[i] === h);
+    } else {
+      vocabSheetHasHeader = false;
+      vocabSheetHasExactHeader = false;
+    }
+  } else {
+    vocabSheetHasHeader = false;
+    vocabSheetHasExactHeader = false;
+  }
+  vocabColMap = colMap;
+
+  const items = [];
+  for (let i = startIdx; i < rows.length; i++) {
+    const row = rows[i];
+    if (!Array.isArray(row) || row.length === 0) continue;
+    const enVal = colMap.en >= 0 && row[colMap.en] != null ? normalizeVocabText(row[colMap.en]) : "";
+    if (!enVal) continue;
+    const rawId = colMap.id >= 0 && row[colMap.id] != null ? String(row[colMap.id]).trim() : "";
+    const item = {
+      id: rawId || buildVocabRowId(enVal),
+      set: colMap.set >= 0 && row[colMap.set] != null ? String(row[colMap.set]).trim() : "",
+      qid: colMap.qid >= 0 && row[colMap.qid] != null ? String(row[colMap.qid]).trim() : "",
+      en: enVal,
+      vi: colMap.vi >= 0 && row[colMap.vi] != null ? String(row[colMap.vi]).trim() : "",
+      time: colMap.updateTime >= 0 && row[colMap.updateTime] != null ? String(row[colMap.updateTime]).trim() : "",
+      dirty: false
+    };
+    items.push(item);
+  }
+
+  return { ok: true, items };
+}
+
+function syncVocabRowToSheet(item) {
+  if (!item || !item.en) return Promise.resolve({ ok: false });
+  const vocabId = item.id || buildVocabRowId(item.en);
+  return enqueueVocabSync(vocabId, async () => {
+    if (!vocabSheetLoaded) {
+      await loadVocabFromSheet();
+    }
+    if (!vocabSheetHasHeader) {
+      const headerRes = await callGSheetApi({
+        act: "add",
+        spread: VOCAB_SHEET_ID,
+        sheet: VOCAB_SHEET_NAME,
+        data: JSON.stringify(VOCAB_SHEET_HEADERS)
+      });
+      if (headerRes.ok) {
+        vocabSheetHasHeader = true;
+        vocabSheetHasExactHeader = true;
+        vocabColMap = { id: 0, set: 1, qid: 2, en: 3, vi: 4, updateTime: 5 };
+      }
+    }
+
+    const cols = vocabColMap;
+    const maxCol = Math.max(cols.id, cols.set, cols.qid, cols.en, cols.vi, cols.updateTime, 1);
+    const rowData = new Array(maxCol + 1).fill("");
+    if (cols.id >= 0) rowData[cols.id] = vocabId;
+    if (cols.set >= 0) rowData[cols.set] = String(item.set || EXAM_SET);
+    if (cols.qid >= 0) rowData[cols.qid] = String(item.qid || "");
+    if (cols.en >= 0) rowData[cols.en] = safeSheetCellText(item.en);
+    if (cols.vi >= 0) rowData[cols.vi] = safeSheetCellText(item.vi);
+    if (cols.updateTime >= 0) rowData[cols.updateTime] = item.time || new Date().toLocaleString("vi-VN");
+
+    const lookupPos = cols.id >= 0 ? cols.id : cols.en;
+    const lookupVal = cols.id >= 0 ? vocabId : item.en;
+
+    const res = await callGSheetApi({
+      act: "updateByPosVal",
+      pos: lookupPos,
+      val: lookupVal,
+      spread: VOCAB_SHEET_ID,
+      sheet: VOCAB_SHEET_NAME,
+      data: JSON.stringify(rowData)
+    });
+
+    if (res.ok) {
+      vocabSheetLoaded = true;
+      vocabSheetHasHeader = true;
+      const target = Array.isArray(vocabList) ? vocabList.find(v => (v.id || buildVocabRowId(v.en)) === vocabId) : null;
+      if (target) target.dirty = false;
+      saveVocabCache(vocabList);
+    }
+    return res;
+  });
+}
+
+function deleteVocabRowFromSheet(item) {
+  if (!item || !item.en) return Promise.resolve({ ok: true });
+  const vocabId = item.id || buildVocabRowId(item.en);
+  return enqueueVocabSync(vocabId, async () => {
+    if (!vocabSheetLoaded) {
+      await loadVocabFromSheet();
+    }
+    const cols = vocabColMap;
+    const lookupPos = cols.id >= 0 ? cols.id : cols.en;
+    const lookupVal = cols.id >= 0 ? vocabId : item.en;
+    return await callGSheetApi({
+      act: "deleteByPosVal",
+      pos: lookupPos,
+      val: lookupVal,
+      spread: VOCAB_SHEET_ID,
+      sheet: VOCAB_SHEET_NAME
+    });
+  });
+}
+
+function getSelectedQuestionId() {
+  const sel = window.getSelection();
+  let node = sel && sel.anchorNode ? sel.anchorNode : null;
+  if (node && node.nodeType === 3) node = node.parentElement;
+  const cardEl = node && node.closest ? node.closest("[data-n]") : null;
+  if (cardEl) return cardEl.getAttribute("data-n");
+  if (activeQ !== null && activeQ !== undefined) return String(activeQ);
+  const items = getFiltered();
+  const first = items[(page - 1) * PAGE_SIZE];
+  return first ? String(first.n) : "N/A";
+}
+
+function isSelectionInTranslatableArea(sel) {
+  if (!sel || sel.rangeCount === 0) return false;
+  let node = sel.anchorNode;
+  if (node && node.nodeType === 3) node = node.parentElement;
+  if (!node || !node.closest) return false;
+  if (node.closest("input, textarea, select, [contenteditable], #trans-display, #vocab-page, .system-header, .bottom-nav, .q-sticky-header, button")) {
+    return false;
+  }
+  return Boolean(node.closest("#list, #ai-result-body"));
+}
+
+let transRequestSeq = 0;
+let lastTranslatedSelText = "";
+
+function isTranslatableSelectionText(text) {
+  if (!text) return false;
+  const hasJapanese = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(text);
+  if (hasJapanese) {
+    return text.length >= 2 || /[\u4e00-\u9fff]/.test(text);
+  }
+  return text.length >= 2 && /[a-zA-Z]/.test(text);
+}
+
+function detectSelectionLang(text) {
+  return /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]/.test(text) ? "ja" : "en";
+}
+
+function hideTransToast() {
+  clearTimeout(window.transToastHideTimer);
+  const display = document.getElementById("trans-display");
+  if (display) display.style.display = "none";
+}
+
+function scheduleTransToastHide(delayMs = 5500) {
+  clearTimeout(window.transToastHideTimer);
+  window.transToastHideTimer = setTimeout(() => {
+    const display = document.getElementById("trans-display");
+    if (display) display.style.display = "none";
+  }, delayMs);
+}
+
+document.addEventListener("selectionchange", () => {
+  const sel = window.getSelection();
+  const rawText = sel ? sel.toString() : "";
+  const text = normalizeVocabText(rawText);
+  const display = document.getElementById("trans-display");
+  if (!display) return;
+
+  if (!isTranslatableSelectionText(text) || !isSelectionInTranslatableArea(sel)) {
+    clearTimeout(window.transTimer);
+    return;
+  }
+
+  if (text === lastTranslatedSelText && display.style.display === "flex") {
+    return;
+  }
+
+  clearTimeout(window.transTimer);
+  window.transTimer = setTimeout(async () => {
+    const currentSel = window.getSelection();
+    const currentText = normalizeVocabText(currentSel ? currentSel.toString() : "");
+    if (!isTranslatableSelectionText(currentText) || !isSelectionInTranslatableArea(currentSel)) {
+      return;
+    }
+    const reqSeq = ++transRequestSeq;
+    lastTranslatedSelText = currentText;
+    const activeQidLocal = getSelectedQuestionId();
+    const reqSl = detectSelectionLang(currentText);
+    clearTimeout(window.transToastHideTimer);
+
+    const cachedHit = getCachedSelectionTranslation(currentText, reqSl);
+    if (cachedHit && cachedHit.text) {
+      const srcLabel = (reqSl === "ja" && cachedHit.phonetic)
+        ? `${currentText} (${cachedHit.phonetic})`
+        : currentText;
+      display.innerHTML = `
+        <div class="trans-toast-row">
+          <span class="trans-toast-left">
+            <span class="trans-src" id="trans-src-line">${esc(srcLabel)}</span>
+            <span class="trans-status" id="trans-sheet-status">Đang lưu...</span>
+          </span>
+          <button type="button" class="trans-close" onclick="hideTransToast()" aria-label="Đóng">✕</button>
+        </div>
+        <div class="trans-content">
+          <div class="trans-vi-main" id="trans-text">${esc(cachedHit.text)}</div>
+        </div>
+      `;
+      display.style.display = "flex";
+      scheduleTransToastHide(4800);
+
+      saveToVocab(currentText, cachedHit.text, activeQidLocal).then(syncRes => {
+        if (reqSeq !== transRequestSeq) return;
+        const statusNow = document.getElementById("trans-sheet-status");
+        if (statusNow) {
+          statusNow.textContent = (syncRes && syncRes.ok) ? `✓ ${VOCAB_SHEET_NAME}` : "⚠ Lưu tạm";
+          statusNow.className = (syncRes && syncRes.ok) ? "trans-status ok" : "trans-status err";
+        }
+      });
+      return;
+    }
+
+    lastMaziiTranslateMeta = null;
+    display.innerHTML = `
+      <div class="trans-toast-row">
+        <span class="trans-toast-left">
+          <span class="trans-src" id="trans-src-line">${esc(currentText)}</span>
+          <span class="trans-status" id="trans-sheet-status">...</span>
+        </span>
+        <button type="button" class="trans-close" onclick="hideTransToast()" aria-label="Đóng">✕</button>
+      </div>
+      <div class="trans-content">
+        <div class="trans-vi-main" id="trans-text">Đang dịch...</div>
+      </div>
+    `;
+    display.style.display = "flex";
+
+    try {
+      const translated = await translateSelectionFast(currentText, reqSl);
+      if (reqSeq !== transRequestSeq) return;
+
+      const result = translated && translated.text ? translated.text : "";
+      const phonetic = translated && translated.phonetic ? translated.phonetic : "";
+      const srcEl = document.getElementById("trans-src-line");
+      const textEl = document.getElementById("trans-text");
+      const statusEl = document.getElementById("trans-sheet-status");
+
+      if (srcEl && reqSl === "ja" && phonetic) {
+        srcEl.textContent = `${currentText} (${phonetic})`;
+      }
+      if (textEl) textEl.textContent = result || "Không có kết quả.";
+
+      if (result) {
+        if (statusEl) {
+          statusEl.textContent = "Đang lưu...";
+          statusEl.className = "trans-status";
+        }
+        scheduleTransToastHide(4800);
+
+        // Trả kết quả xong mới đẩy lưu lên Sheet chạy ngầm
+        saveToVocab(currentText, result, activeQidLocal).then(syncRes => {
+          if (reqSeq !== transRequestSeq) return;
+          const statusNow = document.getElementById("trans-sheet-status");
+          if (statusNow) {
+            if (syncRes && syncRes.ok) {
+              statusNow.textContent = `✓ ${VOCAB_SHEET_NAME}`;
+              statusNow.className = "trans-status ok";
+            } else {
+              statusNow.textContent = "⚠ Lưu tạm";
+              statusNow.className = "trans-status err";
+            }
+          }
+        });
+      } else {
+        scheduleTransToastHide(3000);
+      }
+    } catch (e) {
+      if (reqSeq !== transRequestSeq) return;
+      const textEl = document.getElementById("trans-text");
+      if (textEl) textEl.textContent = "Lỗi kết nối API dịch.";
+      scheduleTransToastHide(3500);
+    }
+  }, 180);
+});
+
+function saveToVocab(en, vi, qidOverride) {
+  const enClean = normalizeVocabText(en);
+  if (!enClean) return Promise.resolve({ ok: false });
+  const qid = qidOverride || getSelectedQuestionId();
+  const vocabId = buildVocabRowId(enClean);
+  const item = {
+    id: vocabId,
+    set: EXAM_SET,
+    qid: String(qid),
+    en: enClean,
+    vi: String(vi || "").trim(),
+    time: new Date().toLocaleString("vi-VN"),
+    dirty: true
+  };
+  vocabList = vocabList.filter(v => (v.id || buildVocabRowId(v.en)) !== vocabId);
+  vocabList.unshift(item);
+  saveVocabCache(vocabList);
+  updateVocabBadgeCount();
+  const vocabPageEl = document.getElementById("vocab-page");
+  if (vocabPageEl && vocabPageEl.style.display === "flex") {
+    renderVocabList();
+  }
+  return syncVocabRowToSheet(item);
+}
+
+function toggleVocabPage(show) {
+  const p = document.getElementById("vocab-page");
+  if (!p) return;
+  p.style.display = show ? "flex" : "none";
+  if (show) {
+    renderVocabList();
+    if (!vocabSheetLoaded) {
+      loadVocabFromSheet().then(res => {
+        if (res.ok) {
+          mergeSheetVocabItems(res.items);
+          renderVocabList();
+        }
+      });
+    }
+  }
+}
+
+function renderVocabList() {
+  const container = document.getElementById("vocab-list-container");
+  updateVocabBadgeCount();
+  if (!container) return;
+  if (!vocabList || vocabList.length === 0) {
+    container.innerHTML = `<div class="empty" style="display:block;">Chưa có từ vựng nào được lưu.</div>`;
+    return;
+  }
+  container.innerHTML = vocabList.map((v, i) => `
+    <div class="vocab-item" onclick="openVocabQuestion(${i})" title="Nhấn để đi tới câu ${esc(v.qid)}${v.time ? " · " + esc(v.time) : ""}">
+      <div class="v-main">
+        <div class="v-head">
+          <span class="v-en">${esc(v.en)}</span>
+          <span class="v-meta">${esc(v.set || EXAM_SET)} · Câu ${esc(v.qid)}</span>
+        </div>
+        <div class="v-vi">${esc(v.vi)}</div>
+      </div>
+      <button type="button" class="v-del" onclick="event.stopPropagation(); deleteVocab(${i})" aria-label="Xóa từ vựng" title="Xóa">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>
+      </button>
+    </div>
+  `).join("");
+}
+
+function openVocabQuestion(i) {
+  const item = vocabList && vocabList[i];
+  if (!item) return;
+  toggleVocabPage(false);
+
+  const targetN = Number(item.qid);
+  if (!Number.isFinite(targetN) || !DATA_BY_N.has(targetN)) return;
+
+  let items = getFiltered();
+  let pos = items.findIndex(q => q.n === targetN);
+  if (pos < 0) {
+    topic = "all";
+    store.set("cca.topic", "all");
+    listFilter = "all";
+    store.set("cca.listFilter", "all");
+    wrongOnly = false;
+    store.set("cca.wrongOnly", false);
+    wrongOnlyIds.clear();
+    store.set("cca.wrongOnlyIds", []);
+    const searchEl = $("#q");
+    if (searchEl && searchEl.value) {
+      searchEl.value = "";
+      store.set("cca.q", "");
+    }
+    renderTopicSelect();
+    updateFilterCounts();
+    stats();
+    items = getFiltered();
+    pos = items.findIndex(q => q.n === targetN);
+  }
+
+  if (pos < 0) return;
+
+  page = Math.floor(pos / PAGE_SIZE) + 1;
+  render(false);
+  setActiveQ(targetN);
+
+  requestAnimationFrame(() => {
+    const card = document.getElementById("c" + targetN);
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "center" });
+      card.classList.remove("vocab-jump-highlight");
+      void card.offsetWidth;
+      card.classList.add("vocab-jump-highlight");
+      setTimeout(() => card.classList.remove("vocab-jump-highlight"), 1800);
+    }
+  });
+}
+
+function askVocabDeleteConfirm(item) {
+  return new Promise(resolve => {
+    const modal = document.getElementById("confirm-vocab-del-modal");
+    const descEl = document.getElementById("confirm-vocab-del-desc");
+    const cancelBtn = document.getElementById("confirm-vocab-del-cancel");
+    const okBtn = document.getElementById("confirm-vocab-del-ok");
+    if (!modal || !cancelBtn || !okBtn) {
+      resolve(true);
+      return;
+    }
+
+    const rawWord = String(item?.en || "").trim();
+    const preview = rawWord.length > 60 ? `${rawWord.slice(0, 57)}…` : rawWord;
+    if (descEl) {
+      descEl.textContent = preview
+        ? `Xóa "${preview}" khỏi danh sách từ vựng và Google Sheet?`
+        : "Bạn có chắc muốn xóa từ này khỏi danh sách và Google Sheet?";
+    }
+
+    const cleanup = result => {
+      modal.classList.remove("open");
+      modal.setAttribute("aria-hidden", "true");
+      cancelBtn.removeEventListener("click", onCancel);
+      okBtn.removeEventListener("click", onOk);
+      modal.removeEventListener("click", onBackdrop);
+      document.removeEventListener("keydown", onKey, true);
+      resolve(result);
+    };
+    const onCancel = () => cleanup(false);
+    const onOk = () => cleanup(true);
+    const onBackdrop = e => {
+      if (e.target === modal) cleanup(false);
+    };
+    const onKey = e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        cleanup(false);
+      }
+    };
+
+    cancelBtn.addEventListener("click", onCancel);
+    okBtn.addEventListener("click", onOk);
+    modal.addEventListener("click", onBackdrop);
+    document.addEventListener("keydown", onKey, true);
+    modal.classList.add("open");
+    modal.setAttribute("aria-hidden", "false");
+    cancelBtn.focus();
+  });
+}
+
+async function deleteVocab(i) {
+  const target = vocabList[i];
+  if (!target) return;
+  const confirmed = await askVocabDeleteConfirm(target);
+  if (!confirmed) return;
+
+  const currentIdx = vocabList.indexOf(target);
+  const removeIdx = currentIdx >= 0 ? currentIdx : vocabList.findIndex(v => v && (v.id ? v.id === target.id : v.en === target.en));
+  if (removeIdx < 0) return;
+
+  const [removed] = vocabList.splice(removeIdx, 1);
+  saveVocabCache(vocabList);
+  updateVocabBadgeCount();
+  renderVocabList();
+  if (removed) {
+    deleteVocabRowFromSheet(removed);
+  }
+}
+
+function mergeSheetVocabItems(sheetItems) {
+  const localDirty = (Array.isArray(vocabList) ? vocabList : []).filter(v => v && v.dirty && v.en);
+  const mergedMap = new Map();
+  (sheetItems || []).forEach(item => {
+    const id = item.id || buildVocabRowId(item.en);
+    if (id) mergedMap.set(id, { ...item, id, dirty: false });
+  });
+  const finalList = [];
+  localDirty.forEach(item => {
+    const id = item.id || buildVocabRowId(item.en);
+    if (id) {
+      mergedMap.delete(id);
+      finalList.push({ ...item, id, dirty: true });
+    }
+  });
+  const sheetArr = Array.from(mergedMap.values()).reverse();
+  vocabList = [...finalList, ...sheetArr];
+  saveVocabCache(vocabList);
+  updateVocabBadgeCount();
+  return localDirty;
+}
+
 async function startApp(){
   $("#q").value = store.get("cca.q", "");
   renderTopicSelect();
+
+  vocabList = loadVocabCache();
+  updateVocabBadgeCount();
 
   // Render nhanh từ local cache trước
   const qaCache = loadQaCache();
@@ -3687,12 +4860,23 @@ async function startApp(){
   stats();
   render();
 
-  // Tải & hợp nhất từ Google Sheet NOTE + PROMT
-  const [sheetRes, sheetPromptRes] = await Promise.all([
+  // Tải & hợp nhất từ Google Sheet NOTE + PROMT + CLAUDE (Vocab)
+  const [sheetRes, sheetPromptRes, sheetVocabRes] = await Promise.all([
     loadQaFromSheet(),
-    loadAiSettingsFromSheet()
+    loadAiSettingsFromSheet(),
+    loadVocabFromSheet()
   ]);
   const dirtyToSync = [];
+
+  if (sheetVocabRes && sheetVocabRes.ok) {
+    const dirtyVocab = mergeSheetVocabItems(sheetVocabRes.items);
+    if (document.getElementById("vocab-page")?.style.display === "flex") {
+      renderVocabList();
+    }
+    if (dirtyVocab.length > 0) {
+      dirtyVocab.forEach(v => syncVocabRowToSheet(v));
+    }
+  }
 
   if (sheetRes.ok) {
     // Áp dữ liệu từ Sheet cho các câu không có thay đổi local chưa đồng bộ

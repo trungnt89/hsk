@@ -1,0 +1,2320 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <!-- CỰC KỲ QUAN TRỌNG: Sửa lỗi YouTube Error 153 do thiếu referrer policy -->
+    <meta name="referrer" content="strict-origin-when-cross-origin">
+    <title>Báo Thức YouTube & Giọng Đọc TTS - Google Sheet</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220%22%20width=%22100%22%20height=%22100%22><text y=%22.9em%22 font-size=%2290%22>⏰</text></svg>">
+    <!-- Thư viện kết nối Ajax & xác thực -->
+    <script src="../com/util.js"></script>
+    <style>
+        /* === BẢNG MÀU GIAO DIỆN SÁNG (LIGHT THEME) HIỆN ĐẠI, TRANG NHÃ === */
+        :root {
+            --bg: #f8fafc;
+            --surface: #ffffff;
+            --surface-muted: #f1f5f9;
+            --surface-hover: #e2e8f0;
+            --border: #e2e8f0;
+            --border-focus: #0284c7;
+            --text-main: #0f172a;
+            --text-sub: #475569;
+            --text-muted: #64748b;
+
+            --primary: #dc2626;          /* Đỏ báo thức / YouTube */
+            --primary-hover: #b91c1c;
+            --primary-light: #fef2f2;
+            --primary-border: #fecaca;
+
+            --accent-blue: #0284c7;      /* Xanh dương chuẩn xác */
+            --accent-blue-hover: #0369a1;
+            --accent-blue-light: #f0f9ff;
+            --accent-blue-border: #bae6fd;
+
+            --accent-tts: #7c3aed;       /* Tím giọng đọc TTS */
+            --accent-tts-hover: #6d28d9;
+            --accent-tts-light: #f5f3ff;
+            --accent-tts-border: #ddd6fe;
+
+            --success: #16a34a;         /* Xanh lá đồng bộ thành công */
+            --success-light: #f0fdf4;
+            --success-border: #bbf7d0;
+
+            --warning: #d97706;         /* Vàng hổ phách */
+            --warning-light: #fffbeb;
+
+            --card-radius: 14px;
+            --shadow-sm: 0 1px 3px 0 rgba(15, 23, 42, 0.06), 0 1px 2px -1px rgba(15, 23, 42, 0.04);
+            --shadow-md: 0 4px 6px -1px rgba(15, 23, 42, 0.07), 0 2px 4px -2px rgba(15, 23, 42, 0.05);
+            --shadow-lg: 0 10px 15px -3px rgba(15, 23, 42, 0.08), 0 4px 6px -4px rgba(15, 23, 42, 0.04);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            min-height: 100vh;
+            background: var(--bg);
+            color: var(--text-main);
+            overflow-x: hidden;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* KHUNG CHỨA TOÀN MÀN HÌNH */
+        .app-container {
+            width: 100%;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            padding: 16px 20px 36px;
+            box-sizing: border-box;
+            max-width: 960px;
+            margin: 0 auto;
+        }
+
+        /* HEADER */
+        .app-header {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding-bottom: 14px;
+            margin-bottom: 18px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .header-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .app-title {
+            font-size: 1.4rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-main);
+            letter-spacing: -0.4px;
+        }
+
+        .tag-pill {
+            font-size: 0.72rem;
+            padding: 3px 9px;
+            border-radius: 6px;
+            font-weight: 700;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .tag-pill.yt {
+            background: var(--primary-light);
+            color: var(--primary);
+            border: 1px solid var(--primary-border);
+        }
+
+        .tag-pill.tts {
+            background: var(--accent-tts-light);
+            color: var(--accent-tts);
+            border: 1px solid var(--accent-tts-border);
+        }
+
+        .tag-pill.light-mode {
+            background: var(--surface-muted);
+            color: var(--text-sub);
+            border: 1px solid var(--border);
+        }
+
+        /* KHU VỰC THÔNG TIN TRẠNG THÁI GOOGLE SHEET TRÊN HEADER */
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .sheet-status-pill {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-sub);
+            padding: 6px 14px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.2s;
+        }
+
+        .sheet-status-pill.synced {
+            border-color: var(--success-border);
+            color: var(--success);
+            background: var(--success-light);
+        }
+
+        .sheet-status-pill.syncing {
+            border-color: var(--accent-blue-border);
+            color: var(--accent-blue);
+            background: var(--accent-blue-light);
+        }
+
+        .sheet-status-pill.error {
+            border-color: var(--primary-border);
+            color: var(--primary);
+            background: var(--primary-light);
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+        }
+        .status-dot.green { background: var(--success); }
+        .status-dot.blue { background: var(--accent-blue); animation: pulse 1s infinite; }
+        .status-dot.red { background: var(--primary); }
+
+        /* CHUYỂN ĐỔI MÀN HÌNH (DANH SÁCH MẶC ĐỊNH & MÀN HÌNH THÊM MỚI) */
+        #viewListView {
+            display: block;
+            width: 100%;
+        }
+
+        #viewFormView {
+            display: none;
+            width: 100%;
+        }
+
+        .view-nav-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .btn-back {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-main);
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 0.88rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: var(--shadow-sm);
+            transition: all 0.18s;
+        }
+
+        .btn-back:hover {
+            border-color: var(--accent-blue-border);
+            color: var(--accent-blue);
+            background: var(--accent-blue-light);
+        }
+
+        /* CARD GIAO DIỆN SÁNG */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--card-radius);
+            padding: 20px;
+            box-shadow: var(--shadow-sm);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            transition: border-color 0.25s, box-shadow 0.25s;
+        }
+
+        .card:hover {
+            box-shadow: var(--shadow-md);
+        }
+
+        .card-header-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding-bottom: 12px;
+            border-bottom: 1px solid var(--border);
+            gap: 10px;
+        }
+
+        .card-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            color: var(--text-main);
+        }
+
+        /* ĐỒNG HỒ SỐ HIỆN TẠI (GIAO DIỆN SÁNG RỰC RỠ) */
+        .clock-card {
+            background: linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%);
+            border: 1px solid var(--accent-blue-border);
+            border-radius: var(--card-radius);
+            padding: 18px 22px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .clock-time {
+            font-size: 3.2rem;
+            font-weight: 900;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 1px;
+            color: var(--accent-blue);
+            line-height: 1;
+        }
+
+        .clock-meta {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-top: 4px;
+        }
+
+        .clock-date {
+            font-size: 0.95rem;
+            color: var(--text-sub);
+            font-weight: 600;
+        }
+
+        .active-alarms-badge {
+            font-size: 0.82rem;
+            color: var(--success);
+            background: var(--success-light);
+            border: 1px solid var(--success-border);
+            padding: 6px 12px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-weight: 700;
+        }
+
+        /* FORM INPUTS */
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .form-label {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: var(--text-main);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .form-input {
+            width: 100%;
+            background: var(--surface);
+            border: 1px solid #cbd5e1;
+            border-radius: 10px;
+            padding: 11px 14px;
+            color: var(--text-main);
+            font-size: 0.95rem;
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+
+        .form-input:focus {
+            border-color: var(--accent-blue);
+            box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+        }
+
+        .form-time-input {
+            font-size: 1.8rem;
+            font-weight: 800;
+            text-align: center;
+            letter-spacing: 3px;
+            padding: 8px 14px;
+            color: var(--accent-blue);
+            background: #f8fafc;
+        }
+
+        /* CHỌN KIỂU BÁO THỨC (TYPE: YOUTUBE HOẶC TTS) */
+        .type-selector-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            background: var(--surface-muted);
+            padding: 6px;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+        }
+
+        .type-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            background: transparent;
+            color: var(--text-sub);
+            transition: all 0.2s ease;
+        }
+
+        .type-btn.active.yt {
+            background: #ffffff;
+            color: var(--primary);
+            border-color: var(--primary-border);
+            box-shadow: var(--shadow-sm);
+        }
+
+        .type-btn.active.tts {
+            background: #ffffff;
+            color: var(--accent-tts);
+            border-color: var(--accent-tts-border);
+            box-shadow: var(--shadow-sm);
+        }
+
+        /* NÚT CHỌN GIỜ NHANH */
+        .quick-time-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-top: 4px;
+        }
+
+        .quick-time-btn {
+            background: var(--surface-muted);
+            border: 1px solid var(--border);
+            color: var(--text-sub);
+            font-size: 0.78rem;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .quick-time-btn:hover {
+            color: var(--accent-blue);
+            border-color: var(--accent-blue-border);
+            background: var(--accent-blue-light);
+        }
+
+        /* NÚT MẪU YOUTUBE HOẶC TTS */
+        .preset-links-row {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 6px;
+        }
+
+        .preset-pill {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-sub);
+            font-size: 0.8rem;
+            font-weight: 600;
+            padding: 6px 12px;
+            border-radius: 20px;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .preset-pill:hover {
+            border-color: var(--accent-blue-border);
+            color: var(--accent-blue);
+            background: var(--accent-blue-light);
+        }
+
+        .preset-pill.tts-pill:hover {
+            border-color: var(--accent-tts-border);
+            color: var(--accent-tts);
+            background: var(--accent-tts-light);
+        }
+
+        .checkbox-label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 0.85rem;
+            color: var(--text-main);
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .checkbox-label input[type="checkbox"] {
+            accent-color: var(--primary);
+            width: 17px;
+            height: 17px;
+            cursor: pointer;
+        }
+
+        /* NÚT HÀNH ĐỘNG FORM */
+        .btn-row {
+            display: flex;
+            gap: 10px;
+            margin-top: 6px;
+            flex-wrap: wrap;
+        }
+
+        .btn {
+            flex: 1;
+            min-width: 120px;
+            padding: 11px 16px;
+            border-radius: 10px;
+            border: 1px solid transparent;
+            font-size: 0.92rem;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            transition: all 0.18s ease;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .btn:active { transform: scale(0.98); }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #ffffff;
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+            box-shadow: 0 4px 12px rgba(220, 38, 38, 0.25);
+        }
+
+        .btn-tts {
+            background: var(--accent-tts);
+            color: #ffffff;
+        }
+        .btn-tts:hover {
+            background: var(--accent-tts-hover);
+            box-shadow: 0 4px 12px rgba(124, 58, 237, 0.25);
+        }
+
+        .btn-secondary {
+            background: var(--surface-muted);
+            border-color: var(--border);
+            color: var(--text-main);
+        }
+        .btn-secondary:hover {
+            background: var(--surface-hover);
+            border-color: #cbd5e1;
+        }
+
+        .btn-accent {
+            background: var(--accent-blue);
+            color: #ffffff;
+        }
+        .btn-accent:hover {
+            background: var(--accent-blue-hover);
+            box-shadow: 0 4px 12px rgba(2, 132, 199, 0.25);
+        }
+
+        /* KHUNG VIDEO MASTER YOUTUBE */
+        #ytMasterContainer {
+            border-radius: 12px;
+            overflow: hidden;
+            background: #000;
+            transition: all 0.2s ease;
+        }
+
+        #ytMasterContainer.mode-preview {
+            display: block;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            margin-top: 10px;
+            position: static;
+        }
+
+        #ytMasterContainer.mode-ringing {
+            display: block;
+            position: fixed;
+            top: 48%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: min(90vw, 560px);
+            aspect-ratio: 16 / 9;
+            z-index: 1000000;
+            box-shadow: 0 10px 40px rgba(220, 38, 38, 0.45);
+        }
+
+        #ytMasterContainer.mode-idle {
+            position: fixed;
+            bottom: -9999px;
+            left: -9999px;
+            width: 200px;
+            height: 112px;
+            opacity: 0.01;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .yt-preplay-banner {
+            background: var(--accent-blue-light);
+            border: 1px solid var(--accent-blue-border);
+            border-radius: 8px;
+            padding: 10px 14px;
+            font-size: 0.85rem;
+            color: var(--accent-blue-hover);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-weight: 600;
+        }
+
+        /* CARD QUẢN LÝ GOOGLE SHEET */
+        .sheet-info-card {
+            background: var(--surface-muted);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 14px 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .sheet-info-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            gap: 8px;
+        }
+
+        .sheet-id-badge {
+            font-family: monospace;
+            background: #ffffff;
+            border: 1px solid var(--border);
+            padding: 3px 8px;
+            border-radius: 6px;
+            color: var(--accent-blue);
+            font-size: 0.78rem;
+            max-width: 260px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-weight: 600;
+        }
+
+        /* KHUNG HIỂN THỊ CẤU TRÚC SHEET MỚI */
+        .sheet-structure-banner {
+            background: #ffffff;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 0.78rem;
+            color: var(--text-sub);
+            line-height: 1.5;
+        }
+
+        .sheet-col-badge {
+            display: inline-block;
+            background: var(--surface-muted);
+            border: 1px solid var(--border);
+            padding: 1px 6px;
+            border-radius: 4px;
+            font-weight: 700;
+            color: var(--text-main);
+            margin: 2px 2px;
+            font-size: 0.72rem;
+        }
+
+        /* DANH SÁCH MỐC BÁO THỨC */
+        .alarm-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            width: 100%;
+        }
+
+        .alarm-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 14px 18px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            transition: all 0.2s ease;
+            box-shadow: var(--shadow-sm);
+        }
+
+        .alarm-item:hover {
+            border-color: var(--accent-blue-border);
+            box-shadow: var(--shadow-md);
+        }
+
+        .alarm-item.disabled {
+            opacity: 0.6;
+            background: #f8fafc;
+        }
+
+        .alarm-info {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            overflow: hidden;
+            flex: 1;
+        }
+
+        .alarm-time {
+            font-size: 1.7rem;
+            font-weight: 800;
+            color: var(--text-main);
+            letter-spacing: 1px;
+            font-variant-numeric: tabular-nums;
+            line-height: 1.1;
+        }
+
+        .alarm-title {
+            font-size: 0.92rem;
+            color: var(--text-main);
+            font-weight: 600;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .alarm-content-preview {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .alarm-badges {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 4px;
+            flex-wrap: wrap;
+        }
+
+        .badge-type {
+            font-size: 0.7rem;
+            padding: 2px 8px;
+            border-radius: 5px;
+            font-weight: 700;
+            text-transform: uppercase;
+        }
+
+        .badge-type.yt {
+            background: var(--primary-light);
+            color: var(--primary);
+            border: 1px solid var(--primary-border);
+        }
+
+        .badge-type.tts {
+            background: var(--accent-tts-light);
+            color: var(--accent-tts);
+            border: 1px solid var(--accent-tts-border);
+        }
+
+        .badge-lang {
+            font-size: 0.7rem;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-weight: 600;
+            background: var(--accent-blue-light);
+            color: var(--accent-blue);
+            border: 1px solid var(--accent-blue-border);
+        }
+
+        .badge-cloud {
+            font-size: 0.7rem;
+            padding: 2px 7px;
+            border-radius: 5px;
+            font-weight: 600;
+            background: var(--surface-muted);
+            color: var(--text-sub);
+            border: 1px solid var(--border);
+        }
+
+        .alarm-actions {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        /* TOGGLE SWITCH */
+        .toggle-switch {
+            position: relative;
+            width: 46px;
+            height: 25px;
+        }
+
+        .toggle-switch input { opacity: 0; width: 0; height: 0; }
+
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            inset: 0;
+            background-color: #cbd5e1;
+            transition: .2s;
+            border-radius: 25px;
+        }
+
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 19px;
+            width: 19px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            transition: .2s;
+            border-radius: 50%;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+        }
+
+        input:checked + .toggle-slider { background-color: var(--success); }
+        input:checked + .toggle-slider:before { transform: translateX(21px); }
+
+        .btn-icon {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            color: var(--text-sub);
+            border-radius: 8px;
+            width: 36px;
+            height: 36px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            font-size: 0.95rem;
+            transition: all 0.18s ease;
+            box-shadow: var(--shadow-sm);
+        }
+        .btn-icon:hover {
+            color: var(--primary);
+            border-color: var(--primary-border);
+            background: var(--primary-light);
+        }
+        .btn-icon.btn-edit:hover {
+            color: var(--accent-blue);
+            border-color: var(--accent-blue-border);
+            background: var(--accent-blue-light);
+        }
+        .btn-icon.btn-test:hover {
+            color: var(--accent-tts);
+            border-color: var(--accent-tts-border);
+            background: var(--accent-tts-light);
+        }
+
+        /* OVERLAY KHI BÁO THỨC REO (TOÀN MÀN HÌNH NỔI BẬT) */
+        .alarm-ringing-overlay {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(6px);
+            z-index: 999999;
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: space-between;
+            padding: 40px 20px 48px;
+            text-align: center;
+            box-sizing: border-box;
+            color: #ffffff;
+        }
+
+        .ring-time {
+            font-size: 4.8rem;
+            font-weight: 900;
+            color: #fca5a5;
+            animation: pulse 1s infinite;
+            letter-spacing: 2px;
+            line-height: 1;
+            text-shadow: 0 0 24px rgba(239, 68, 68, 0.6);
+        }
+
+        .ring-title {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: #ffffff;
+            margin: 12px 0 6px;
+            max-width: 90%;
+            word-break: break-word;
+        }
+
+        .ring-subtext {
+            font-size: 1.05rem;
+            color: #cbd5e1;
+            max-width: 600px;
+            margin: 0 auto 16px;
+            font-style: italic;
+        }
+
+        .ring-video-placeholder {
+            width: min(90vw, 560px);
+            aspect-ratio: 16 / 9;
+            margin: 0 auto;
+        }
+
+        .btn-stop-alarm {
+            background: var(--primary);
+            color: #ffffff;
+            font-size: 1.35rem;
+            font-weight: 800;
+            padding: 18px 48px;
+            border-radius: 50px;
+            border: 2px solid #ffffff;
+            cursor: pointer;
+            box-shadow: 0 4px 30px rgba(220, 38, 38, 0.7);
+            transition: transform 0.15s, background-color 0.2s;
+            z-index: 1000002;
+        }
+
+        .btn-stop-alarm:active { transform: scale(0.95); }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.03); opacity: 0.88; }
+        }
+
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* TOAST THÔNG BÁO */
+        #toastNotice {
+            position: fixed;
+            bottom: 24px;
+            right: 24px;
+            background: #ffffff;
+            color: var(--text-main);
+            padding: 12px 20px;
+            border-radius: 10px;
+            border: 1px solid var(--border);
+            box-shadow: var(--shadow-lg);
+            font-size: 0.88rem;
+            font-weight: 600;
+            z-index: 99999;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            animation: slideUp 0.25s ease;
+        }
+
+        @keyframes slideUp {
+            from { transform: translateY(20px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+
+        .empty-hint {
+            text-align: center;
+            color: var(--text-muted);
+            padding: 36px 16px;
+            font-size: 0.95rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <!-- HEADER TRẢI DÀI -->
+    <header class="app-header">
+        <div class="header-brand">
+            <div class="app-title">
+                <span>⏰ Báo Thức Thông Minh</span>
+                <span class="tag-pill yt">▶️ YouTube</span>
+                <span class="tag-pill tts">🗣️ Giọng Đọc TTS</span>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <!-- Trạng thái kết nối Google Sheet ngầm -->
+            <div class="sheet-status-pill" id="sheetStatusPill" title="Đồng bộ tự động với Google Sheet">
+                <span class="status-dot" id="statusDot"></span>
+                <span id="statusText">Đang nạp từ Google Sheet...</span>
+            </div>
+
+            <button type="button" class="preset-pill" onclick="loadAlarmsFromSheet(true)" title="Tải lại dữ liệu trực tiếp từ Google Sheet">
+                🔄 Tải lại Sheet
+            </button>
+        </div>
+    </header>
+
+    <!-- 1. MÀN HÌNH MẶC ĐỊNH: DANH SÁCH BÁO THỨC ĐÃ CÀI ĐẶT -->
+    <div id="viewListView">
+        <!-- ĐỒNG HỒ SỐ HIỆN TẠI (MÀU SÁNG) -->
+        <div class="clock-card" style="margin-bottom: 20px;">
+            <div>
+                <div class="clock-time" id="clockTime">00:00:00</div>
+                <div class="clock-meta">
+                    <div class="clock-date" id="clockDate">Đang tải ngày giờ...</div>
+                </div>
+            </div>
+            <div class="active-alarms-badge" id="activeBadge">
+                🔔 <span id="activeCountText">0 mốc đang bật</span>
+            </div>
+        </div>
+
+        <!-- THẺ DANH SÁCH MỐC BÁO THỨC -->
+        <div class="card">
+            <div class="card-header-bar" style="flex-wrap: wrap; gap: 12px;">
+                <div class="card-title">
+                    <span>📋 Danh sách mốc báo thức</span>
+                    <span id="alarmCountBadge" style="font-size: 0.85rem; color: var(--text-muted); font-weight: normal;">(0 mốc)</span>
+                </div>
+                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn btn-primary" style="flex: none; min-width: auto; padding: 9px 18px; font-size: 0.88rem;" onclick="openCreateView()">
+                        <span>➕ Thêm báo thức mới</span>
+                    </button>
+                    <button type="button" class="preset-pill" style="font-size: 0.8rem; padding: 7px 12px;" onclick="loadSampleAlarms()" title="Thêm nhanh 2 mốc mẫu YouTube & TTS">
+                        <span>⚡ Thêm 2 mốc mẫu</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="alarm-list" id="alarmList">
+                <div style="text-align: center; padding: 36px 16px; color: var(--accent-blue);">
+                    <div style="font-size: 2rem; margin-bottom: 8px; animation: spin 1s infinite linear; display: inline-block;">🔄</div>
+                    <div>Đang tải dữ liệu trực tiếp từ Google Sheet...</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. MÀN HÌNH THÊM MỚI / CHỈNH SỬA (MẶC ĐỊNH ẨN, CLICK VÀO THÊM MỚI MỚI HIỂN THỊ) -->
+    <div id="viewFormView" style="display: none;">
+        <!-- THANH ĐIỀU HƯỚNG QUAY LẠI DANH SÁCH -->
+        <div class="view-nav-bar">
+            <button type="button" class="btn-back" onclick="showListView()">
+                <span>⬅️ Quay lại danh sách</span>
+            </button>
+            <span id="editingModeBadge" style="display: none; font-size: 0.78rem; background: var(--warning-light); color: var(--warning); border: 1px solid #fde68a; font-weight: 700; padding: 4px 10px; border-radius: 6px;">
+                ✏️ ĐANG CHỈNH SỬA
+            </span>
+        </div>
+
+        <!-- FORM THIẾT LẬP / SỬA BÁO THỨC -->
+        <div class="card" id="alarmFormCard">
+            <div class="card-header-bar">
+                <div class="card-title" id="formCardTitle">
+                    <span>➕ Hẹn giờ báo thức mới</span>
+                </div>
+            </div>
+
+            <!-- 1. CHỌN LOẠI BÁO THỨC: YOUTUBE HOẶC TTS -->
+            <div class="form-group">
+                <label class="form-label">
+                    <span>Chọn hình thức báo thức:</span>
+                    <span style="font-size: 0.75rem; color: var(--text-muted);">TYPE lưu trên Sheet</span>
+                </label>
+                <div class="type-selector-grid">
+                    <button type="button" class="type-btn active yt" id="btnTypeYt" onclick="selectAlarmType('youtube')">
+                        <span>▶️ YouTube Audio</span>
+                    </button>
+                    <button type="button" class="type-btn tts" id="btnTypeTts" onclick="selectAlarmType('tts')">
+                        <span>🗣️ Giọng Đọc TTS</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 2. GIỜ BÁO THỨC (TIME) -->
+            <div class="form-group">
+                <label class="form-label" for="alarmTime">
+                    <span>Giờ báo thức (24h)</span>
+                    <span style="font-size: 0.75rem; color: var(--accent-blue);">Định dạng HH:mm</span>
+                </label>
+                <input type="time" id="alarmTime" class="form-input form-time-input" required>
+                
+                <div class="quick-time-row">
+                    <span style="font-size: 0.75rem; color: var(--text-sub); margin-right: 2px;">⚡ Chọn nhanh:</span>
+                    <button type="button" class="quick-time-btn" onclick="addMinutesToInput(2)">+2 phút</button>
+                    <button type="button" class="quick-time-btn" onclick="addMinutesToInput(5)">+5 phút</button>
+                    <button type="button" class="quick-time-btn" onclick="addMinutesToInput(15)">+15 phút</button>
+                    <button type="button" class="quick-time-btn" onclick="setTimeInput('06:00')">06:00</button>
+                    <button type="button" class="quick-time-btn" onclick="setTimeInput('06:30')">06:30</button>
+                    <button type="button" class="quick-time-btn" onclick="setTimeInput('07:00')">07:00</button>
+                </div>
+            </div>
+
+            <!-- 3. TIÊU ĐỀ BÁO THỨC (TITLE) -->
+            <div class="form-group">
+                <label class="form-label" for="alarmTitle">
+                    <span>Tiêu đề báo thức (TITLE)</span>
+                </label>
+                <input type="text" id="alarmTitle" class="form-input" placeholder="Ví dụ: Báo thức sáng dậy đi làm, Nhắc họp, Tập thể dục...">
+            </div>
+
+            <!-- 4A. KHU VỰC CẤU HÌNH YOUTUBE (HIỂN THỊ KHI TYPE = YOUTUBE) -->
+            <div id="youtubeConfigSection">
+                <div class="form-group">
+                    <label class="form-label" for="ytUrl">
+                        <span>Link YouTube hoặc Video ID (LINK YOUTUBE)</span>
+                    </label>
+                    <input type="text" id="ytUrl" class="form-input" placeholder="Dán link (https://www.youtube.com/watch?v=...) hoặc Video ID" oninput="onYtUrlChange()">
+                    
+                    <div class="preset-links-row">
+                        <span style="font-size: 0.75rem; color: var(--text-sub); font-weight: 600;">⚡ Nhạc mẫu:</span>
+                        <button type="button" class="preset-pill" onclick="applySamplePreset('https://www.youtube.com/watch?v=fuXfT4Rv_WM', 'Nhạc Báo Thức 1 (fuXfT4Rv_WM)')">
+                            🎵 Mẫu 1 (fuXfT4Rv_WM)
+                        </button>
+                        <button type="button" class="preset-pill" onclick="applySamplePreset('https://www.youtube.com/watch?v=o8GrqUSdzi0', 'Nhạc Báo Thức 2 (o8GrqUSdzi0)')">
+                            🎵 Mẫu 2 (o8GrqUSdzi0)
+                        </button>
+                    </div>
+                </div>
+
+                <div style="display: flex; flex-direction: column; gap: 8px; margin: 10px 0 6px;">
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="preplay30s" checked>
+                        <span>⚡ Phát thử 30s rồi Pause khi lưu (đến giờ tự động Play)</span>
+                    </label>
+                    <label class="checkbox-label">
+                        <input type="checkbox" id="continuousLoop" checked>
+                        <span>🔁 Lặp lại liên tục cho đến khi bấm tắt</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- 4B. KHU VỰC CẤU HÌNH TTS (HIỂN THỊ KHI TYPE = TTS) -->
+            <div id="ttsConfigSection" style="display: none;">
+                <div class="form-group">
+                    <label class="form-label" for="ttsText">
+                        <span>Nội dung giọng đọc (TEXT TTS)</span>
+                        <span style="font-size: 0.75rem; color: var(--accent-tts);">Đọc tự động khi đến giờ</span>
+                    </label>
+                    <textarea id="ttsText" class="form-input" rows="3" placeholder="Nhập câu nhắc nhở hoặc lời thoại bạn muốn hệ thống đọc khi reo chuông..."></textarea>
+                    
+                    <div class="preset-links-row">
+                        <span style="font-size: 0.75rem; color: var(--text-sub); font-weight: 600;">⚡ Mẫu lời thoại:</span>
+                        <button type="button" class="preset-pill tts-pill" onclick="setTtsSample('Chào buổi sáng! Đã đến giờ thức dậy để bắt đầu ngày mới thật nhiều năng lượng rồi.')">
+                            ☀️ Chào buổi sáng
+                        </button>
+                        <button type="button" class="preset-pill tts-pill" onclick="setTtsSample('Đã đến giờ uống nước và vận động nhẹ nhàng thư giãn một chút bạn nhé!')">
+                            💧 Nhắc uống nước
+                        </button>
+                        <button type="button" class="preset-pill tts-pill" onclick="setTtsSample('Hết giờ làm việc rồi, hãy chuẩn bị đồ đạc và nghỉ ngơi thôi nào!')">
+                            🎒 Nhắc hết giờ
+                        </button>
+                    </div>
+                </div>
+
+                <div class="form-group" style="margin-top: 8px;">
+                    <label class="form-label" for="ttsLanguage">
+                        <span>Ngôn ngữ giọng đọc (LANGUAGE)</span>
+                    </label>
+                    <select id="ttsLanguage" class="form-input">
+                        <option value="vi-VN" selected>🇻🇳 Tiếng Việt (vi-VN)</option>
+                        <option value="en-US">🇺🇸 Tiếng Anh (en-US)</option>
+                        <option value="ja-JP">🇯🇵 Tiếng Nhật (ja-JP)</option>
+                        <option value="ko-KR">🇰🇷 Tiếng Hàn (ko-KR)</option>
+                        <option value="zh-CN">🇨🇳 Tiếng Trung (zh-CN)</option>
+                        <option value="fr-FR">🇫🇷 Tiếng Pháp (fr-FR)</option>
+                        <option value="de-DE">🇩🇪 Tiếng Đức (de-DE)</option>
+                    </select>
+                </div>
+            </div>
+
+            <!-- KHUNG PHÁT YOUTUBE MASTER DUY NHẤT -->
+            <div id="ytMasterContainer" class="mode-idle">
+                <iframe id="ytIframe"
+                    title="YouTube Audio Alarm Engine"
+                    referrerpolicy="strict-origin-when-cross-origin"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                    playsinline="1"
+                    webkit-playsinline="1"
+                    allowfullscreen
+                    style="width: 100%; height: 100%; border: none; display: block;">
+                </iframe>
+            </div>
+
+            <!-- BANNER PHÁT THỬ YOUTUBE 30S -->
+            <div id="preplayStatus" class="yt-preplay-banner" style="display: none;">
+                <span id="preplayText">Đang phát thử...</span>
+                <button type="button" class="btn btn-secondary" style="padding: 4px 10px; font-size: 0.75rem; flex: none;" onclick="pausePreplay()">⏸️ Pause ngay</button>
+            </div>
+
+            <!-- CÁC NÚT HÀNH ĐỘNG FORM -->
+            <div class="btn-row">
+                <button type="button" class="btn btn-secondary" onclick="showListView()">
+                    <span>❌ Hủy / Quay lại</span>
+                </button>
+                <button type="button" class="btn btn-accent" id="btnTestCurrent" onclick="testCurrentConfig()">
+                    <span id="btnTestText">▶️ Thử 30s</span>
+                </button>
+                <button type="button" class="btn btn-primary" id="btnSubmitForm" onclick="handleFormSubmit()">
+                    <span>💾 Lưu trực tiếp vào Sheet</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MÀN HÌNH BÁO THỨC CHUÔNG REO TOÀN MÀN HÌNH -->
+<div class="alarm-ringing-overlay" id="ringOverlay">
+    <div>
+        <div class="ring-time" id="ringTime">00:00</div>
+        <div class="ring-title" id="ringTitle">Báo thức đang reo!</div>
+        <div class="ring-subtext" id="ringSubtext">...</div>
+    </div>
+    
+    <!-- Chỗ giữ vị trí cho video YouTube nếu là dạng YouTube -->
+    <div class="ring-video-placeholder"></div>
+
+    <button type="button" class="btn-stop-alarm" onclick="stopAlarm()">
+        🔕 TẮT BÁO THỨC
+    </button>
+</div>
+
+<!-- TOAST THÔNG BÁO NHANH -->
+<div id="toastNotice">
+    <span id="toastIcon">ℹ️</span>
+    <span id="toastMsg">Thông báo</span>
+</div>
+
+<script>
+    // --- CẤU HÌNH GOOGLE SHEET & CẤU TRÚC 7 CỘT CHUẨN XÁC ---
+    // CỘT 0: ID
+    // CỘT 1: TIME
+    // CỘT 2: TYPE (youtube / TTS)
+    // CỘT 3: TITLE
+    // CỘT 4: LINK YOUTUBE
+    // CỘT 5: TEXT TTS
+    // CỘT 6: LANGUAGE
+    // (Cột 7 tùy chọn: ENABLED)
+
+    const URL_VERCEL_API = 'https://hsk-gilt.vercel.app/api/gSheet';
+    const SPREAD_ALARM   = '1HNJrXP3JzAwH6AdDHKVSBv1izYSPCu8nksb1BFdNDuc';
+    let SHEET_ALARM      = localStorage.getItem('yt_alarm_sheet_tab') || 'Sheet1';
+    const STORAGE_KEY    = 'smart_alarms_v2_light';
+
+    // BIẾN LƯU DỮ LIỆU BỘ NHỚ TOÀN CỤC
+    let alarms = [];
+    let currentSelectedType = 'youtube'; // 'youtube' hoặc 'tts'
+    let isLoadingFromSheet = true;
+    let editingAlarmId = null;
+
+    let activeRingingAlarm = null;
+    let preplayTimer = null;
+    let preplayInterval = null;
+    let audioCtx = null;
+    let toastTimer = null;
+    let ttsLoopInterval = null;
+
+    // CÁC MẪU CẤU HÌNH SẴN
+    const SAMPLE_PRESETS = [
+        {
+            url: 'https://www.youtube.com/watch?v=fuXfT4Rv_WM',
+            vid: 'fuXfT4Rv_WM',
+            label: 'Nhạc Báo Thức 1 (fuXfT4Rv_WM)'
+        },
+        {
+            url: 'https://www.youtube.com/watch?v=o8GrqUSdzi0',
+            vid: 'o8GrqUSdzi0',
+            label: 'Nhạc Báo Thức 2 (o8GrqUSdzi0)'
+        }
+    ];
+
+    // Khởi tạo tab input
+    const sheetTabInputEl = document.getElementById('sheetTabInput');
+    if (sheetTabInputEl) sheetTabInputEl.value = SHEET_ALARM;
+
+    // Khởi tạo biến từ LocalStorage dự phòng ban đầu
+    try {
+        const cached = localStorage.getItem(STORAGE_KEY);
+        if (cached) alarms = JSON.parse(cached);
+    } catch (e) {
+        alarms = [];
+    }
+
+    // Hiển thị Toast thông báo
+    function showToast(message, type = 'info') {
+        const el = document.getElementById('toastNotice');
+        const iconEl = document.getElementById('toastIcon');
+        const msgEl = document.getElementById('toastMsg');
+        if (!el || !msgEl) return;
+
+        iconEl.innerText = type === 'success' ? '✅' : (type === 'error' ? '⚠️' : 'ℹ️');
+        msgEl.innerText = message;
+        el.style.display = 'flex';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            el.style.display = 'none';
+        }, 3200);
+    }
+
+    // Cập nhật trạng thái hiển thị của Google Sheet
+    function updateSheetStatus(status, detail) {
+        const pill = document.getElementById('sheetStatusPill');
+        const dot = document.getElementById('statusDot');
+        const text = document.getElementById('statusText');
+        const detailEl = document.getElementById('sheetDetailStatus');
+
+        if (!pill) return;
+
+        pill.className = 'sheet-status-pill ' + status;
+        if (dot) {
+            dot.className = 'status-dot ' + (status === 'synced' ? 'green' : (status === 'syncing' ? 'blue' : 'red'));
+        }
+        if (text) text.innerText = detail;
+        if (detailEl) detailEl.innerText = detail;
+    }
+
+    // Đổi tên Sheet Tab
+    function changeSheetTab(newTab) {
+        if (!newTab || !newTab.trim()) return;
+        SHEET_ALARM = newTab.trim();
+        localStorage.setItem('yt_alarm_sheet_tab', SHEET_ALARM);
+        showToast(`Đã chuyển tab sang "${SHEET_ALARM}"`, 'info');
+        loadAlarmsFromSheet(true);
+    }
+
+    // GỌI API GOOGLE SHEET (TỰ ĐỘNG GẮN TOKEN)
+    async function callAPI(paramsObj) {
+        if (typeof callAjax === 'function') {
+            return await callAjax(URL_VERCEL_API, paramsObj);
+        }
+        try {
+            const res = await fetch(URL_VERCEL_API, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(paramsObj)
+            });
+            return await res.json();
+        } catch (e) {
+            console.error('[API Error]:', e);
+            return { status: 'error', message: 'Lỗi mạng hoặc xác thực' };
+        }
+    }
+
+    // CHỌN KIỂU BÁO THỨC: YOUTUBE HOẶC TTS
+    function selectAlarmType(type) {
+        currentSelectedType = (type === 'tts') ? 'tts' : 'youtube';
+
+        const btnYt = document.getElementById('btnTypeYt');
+        const btnTts = document.getElementById('btnTypeTts');
+        const ytSec = document.getElementById('youtubeConfigSection');
+        const ttsSec = document.getElementById('ttsConfigSection');
+        const testBtn = document.getElementById('btnTestCurrent');
+        const testText = document.getElementById('btnTestText');
+
+        if (currentSelectedType === 'tts') {
+            btnYt.className = 'type-btn yt';
+            btnTts.className = 'type-btn active tts';
+            ytSec.style.display = 'none';
+            ttsSec.style.display = 'block';
+            testBtn.className = 'btn btn-tts';
+            testText.innerText = '🗣️ Nghe thử TTS';
+        } else {
+            btnYt.className = 'type-btn active yt';
+            btnTts.className = 'type-btn tts';
+            ytSec.style.display = 'block';
+            ttsSec.style.display = 'none';
+            testBtn.className = 'btn btn-accent';
+            testText.innerText = '▶️ Thử 30s YT';
+        }
+    }
+
+    // TẠO DÒNG DỮ LIỆU ĐỂ LƯU VÀO SHEET (THEO YÊU CẦU: ID - TIME - TYPE - TITLE - LINK YOUTUBE - TEXT TTS - LANGUAGE)
+    function createRowData(alarm) {
+        return [
+            alarm.id,
+            alarm.time,
+            alarm.type || 'youtube',
+            alarm.title || '',
+            alarm.youtubeUrl || '',
+            alarm.ttsText || '',
+            alarm.language || 'vi-VN',
+            alarm.enabled ? '1' : '0'
+        ];
+    }
+
+    // --- 1. TẢI DỮ LIỆU TRỰC TIẾP TỪ GOOGLE SHEET VÀO BIẾN ALARMS ---
+    async function loadAlarmsFromSheet(showFeedback = false) {
+        isLoadingFromSheet = true;
+        updateSheetStatus('syncing', 'Đang nạp từ Sheet...');
+        renderAlarms();
+
+        try {
+            const res = await callAPI({
+                sheet: SHEET_ALARM,
+                act: 'read',
+                spread: SPREAD_ALARM
+            });
+
+            if (res && res.values && Array.isArray(res.values)) {
+                // Bỏ qua dòng tiêu đề nếu có
+                const rows = res.values.filter(r => r && r[0] && String(r[0]).trim() !== '' && String(r[0]).toUpperCase() !== 'ID' && String(r[1]).toUpperCase() !== 'TIME');
+                
+                const parsed = rows.map(r => {
+                    const id = String(r[0]);
+                    const time = String(r[1] || '07:00');
+                    const col2 = String(r[2] || '').trim();
+
+                    // KIỂM TRA ĐỊNH DẠNG: NẾU COL 2 LÀ 'youtube' HOẶC 'tts' (CHUẨN MỚI)
+                    const isNewSchema = (col2.toLowerCase() === 'youtube' || col2.toLowerCase() === 'tts');
+
+                    let type = 'youtube';
+                    let title = '';
+                    let youtubeUrl = '';
+                    let ttsText = '';
+                    let language = 'vi-VN';
+                    let enabled = true;
+
+                    if (isNewSchema) {
+                        // CHUẨN MỚI: ID - TIME - TYPE - TITLE - LINK YOUTUBE - TEXT TTS - LANGUAGE
+                        type = col2.toLowerCase() === 'tts' ? 'tts' : 'youtube';
+                        title = String(r[3] || '');
+                        youtubeUrl = String(r[4] || '');
+                        ttsText = String(r[5] || '');
+                        language = String(r[6] || 'vi-VN');
+                        if (r[7] !== undefined && r[7] !== '') {
+                            enabled = String(r[7]) === '1' || String(r[7]).toLowerCase() === 'true';
+                        }
+                    } else {
+                        // TƯƠNG THÍCH NGƯỢC NẾU DỮ LIỆU CŨ TRÊN SHEET LÀ [id, time, url, vid, label, loop, aux, enabled]
+                        type = 'youtube';
+                        youtubeUrl = col2;
+                        title = String(r[4] || `Báo thức (${r[3] || 'YouTube'})`);
+                        ttsText = '';
+                        language = 'vi-VN';
+                        if (r[7] !== undefined && r[7] !== '') {
+                            enabled = String(r[7]) === '1' || String(r[7]).toLowerCase() === 'true';
+                        }
+                    }
+
+                    const vid = extractYouTubeId(youtubeUrl);
+
+                    return {
+                        id,
+                        time,
+                        type,
+                        title: title || (type === 'tts' ? 'Báo thức giọng đọc' : `YouTube (${vid})`),
+                        youtubeUrl,
+                        vid,
+                        ttsText,
+                        language: language || 'vi-VN',
+                        enabled,
+                        loop: true
+                    };
+                });
+
+                // LƯU TRỰC TIẾP VÀO BIẾN TOÀN CỤC `alarms`
+                alarms = parsed;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+                isLoadingFromSheet = false;
+                renderAlarms();
+
+                updateSheetStatus('synced', `Đã đồng bộ ${alarms.length} mốc từ Sheet`);
+                if (showFeedback) {
+                    showToast(`✅ Đã nạp ${alarms.length} mốc từ Google Sheet thành công!`, 'success');
+                }
+                return;
+            } else {
+                const errMsg = (res && res.error) ? res.error : 'Sheet trống hoặc chưa có dữ liệu';
+                isLoadingFromSheet = false;
+                renderAlarms();
+                updateSheetStatus('synced', errMsg);
+                if (showFeedback) showToast(errMsg, 'info');
+            }
+        } catch (err) {
+            console.warn('[Sync Sheet Error]', err);
+            isLoadingFromSheet = false;
+            renderAlarms();
+            updateSheetStatus('error', 'Lỗi kết nối tới Sheet');
+            if (showFeedback) showToast('Không thể kết nối tới Google Sheet', 'error');
+        }
+    }
+
+    // --- 2. THÊM HOẶC SỬA MỐC TRỰC TIẾP VÀO SHEET & CẬP NHẬT BIẾN ALARMS ---
+    async function handleFormSubmit() {
+        unlockAudio();
+        const timeVal = document.getElementById('alarmTime').value;
+        const titleVal = document.getElementById('alarmTitle').value.trim();
+        const typeVal = currentSelectedType; // 'youtube' hoặc 'tts'
+
+        if (!timeVal) {
+            alert('Vui lòng chọn giờ báo thức!');
+            return;
+        }
+
+        let youtubeUrlVal = '';
+        let vid = '';
+        let ttsTextVal = '';
+        let langVal = 'vi-VN';
+
+        if (typeVal === 'youtube') {
+            youtubeUrlVal = document.getElementById('ytUrl').value.trim();
+            vid = extractYouTubeId(youtubeUrlVal);
+            if (!vid) {
+                alert('Vui lòng dán link hoặc Video ID YouTube hợp lệ!');
+                return;
+            }
+        } else {
+            ttsTextVal = document.getElementById('ttsText').value.trim();
+            langVal = document.getElementById('ttsLanguage').value || 'vi-VN';
+            if (!ttsTextVal) {
+                alert('Vui lòng nhập nội dung giọng đọc (TEXT TTS)!');
+                return;
+            }
+        }
+
+        const preplay = document.getElementById('preplay30s').checked;
+        const loop = document.getElementById('continuousLoop').checked;
+
+        const submitBtn = document.getElementById('btnSubmitForm');
+        const originalBtnText = submitBtn.innerHTML;
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<span>⏳ Đang ghi vào Sheet...</span>`;
+
+        if (editingAlarmId) {
+            // === SỬA MỐC HIỆN TẠI ===
+            const existing = alarms.find(a => a.id === editingAlarmId);
+            const updatedAlarm = {
+                id: editingAlarmId,
+                time: timeVal,
+                type: typeVal,
+                title: titleVal || (typeVal === 'tts' ? 'Báo thức giọng đọc' : `YouTube (${vid})`),
+                youtubeUrl: youtubeUrlVal,
+                vid: vid,
+                ttsText: ttsTextVal,
+                language: langVal,
+                enabled: existing ? existing.enabled : true,
+                loop: loop
+            };
+
+            const rowData = createRowData(updatedAlarm);
+            updateSheetStatus('syncing', `Đang cập nhật mốc ${updatedAlarm.time} lên Sheet...`);
+
+            try {
+                await callAPI({
+                    act: 'updateByPosVal',
+                    pos: 0,
+                    val: updatedAlarm.id,
+                    sheet: SHEET_ALARM,
+                    spread: SPREAD_ALARM,
+                    data: JSON.stringify(rowData)
+                });
+
+                // Cập nhật biến bộ nhớ
+                const idx = alarms.findIndex(a => a.id === editingAlarmId);
+                if (idx !== -1) {
+                    alarms[idx] = updatedAlarm;
+                } else {
+                    alarms.push(updatedAlarm);
+                }
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+                renderAlarms();
+
+                updateSheetStatus('synced', `Đã cập nhật mốc ${updatedAlarm.time} lên Sheet`);
+                showToast(`✅ Đã cập nhật mốc ${updatedAlarm.time} vào Google Sheet!`, 'success');
+                cancelEditAlarm();
+            } catch (err) {
+                console.error('[Update Sheet Error]:', err);
+                const idx = alarms.findIndex(a => a.id === editingAlarmId);
+                if (idx !== -1) alarms[idx] = updatedAlarm;
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+                renderAlarms();
+                updateSheetStatus('error', 'Lỗi cập nhật Sheet, đã lưu biến tạm');
+                showToast('⚠️ Lỗi kết nối Sheet! Đã lưu tạm vào biến.', 'error');
+                cancelEditAlarm();
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = `<span>💾 Lưu trực tiếp vào Sheet</span>`;
+            }
+
+            if (typeVal === 'youtube' && preplay) startPreplay(30);
+
+        } else {
+            // === THÊM MỐC MỚI ===
+            const newAlarm = {
+                id: 'alarm_' + Date.now(),
+                time: timeVal,
+                type: typeVal,
+                title: titleVal || (typeVal === 'tts' ? 'Báo thức giọng đọc' : `YouTube (${vid})`),
+                youtubeUrl: youtubeUrlVal,
+                vid: vid,
+                ttsText: ttsTextVal,
+                language: langVal,
+                enabled: true,
+                loop: loop
+            };
+
+            const rowData = createRowData(newAlarm);
+            updateSheetStatus('syncing', `Đang thêm mốc ${newAlarm.time} vào Sheet...`);
+
+            try {
+                await callAPI({
+                    act: 'add',
+                    sheet: SHEET_ALARM,
+                    spread: SPREAD_ALARM,
+                    data: JSON.stringify(rowData)
+                });
+
+                alarms.push(newAlarm);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+                renderAlarms();
+
+                updateSheetStatus('synced', `Đã thêm mốc ${newAlarm.time} vào Sheet`);
+                showToast(`✅ Đã thêm mốc ${newAlarm.time} vào Google Sheet!`, 'success');
+            } catch (err) {
+                console.error('[Add Sheet Error]:', err);
+                alarms.push(newAlarm);
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+                renderAlarms();
+                updateSheetStatus('error', 'Lỗi thêm Sheet, đã lưu biến tạm');
+                showToast('⚠️ Lỗi ghi Google Sheet! Đã lưu tạm vào biến.', 'error');
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.innerHTML = originalBtnText;
+            }
+
+            if (typeVal === 'youtube') {
+                if (preplay) {
+                    startPreplay(30);
+                } else {
+                    const iframe = document.getElementById('ytIframe');
+                    iframe.src = buildYouTubeEmbedUrl(vid, 0, loop ? 1 : 0);
+                }
+            } else if (typeVal === 'tts') {
+                // Đọc thử 1 lần ngắn để xác nhận âm thanh đã sẵn sàng
+                speakTts(ttsTextVal, langVal, false);
+            }
+
+            // Tự động quay lại màn hình danh sách sau khi lưu xong
+            showListView();
+        }
+    }
+
+    // --- CHUYỂN ĐỔI MÀN HÌNH (DANH SÁCH MẶC ĐỊNH & THÊM MỚI / SỬA) ---
+    function showListView() {
+        editingAlarmId = null;
+        const listView = document.getElementById('viewListView');
+        const formView = document.getElementById('viewFormView');
+        if (listView) listView.style.display = 'block';
+        if (formView) formView.style.display = 'none';
+
+        const badge = document.getElementById('editingModeBadge');
+        if (badge) badge.style.display = 'none';
+
+        renderAlarms();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function showFormView() {
+        const listView = document.getElementById('viewListView');
+        const formView = document.getElementById('viewFormView');
+        if (listView) listView.style.display = 'none';
+        if (formView) formView.style.display = 'block';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function openCreateView() {
+        unlockAudio();
+        editingAlarmId = null;
+
+        // Reset form về trạng thái thêm mới
+        document.getElementById('formCardTitle').innerHTML = `<span>➕ Hẹn giờ báo thức mới</span>`;
+        const badge = document.getElementById('editingModeBadge');
+        if (badge) badge.style.display = 'none';
+        document.getElementById('btnSubmitForm').innerHTML = `<span>💾 Lưu trực tiếp vào Sheet</span>`;
+
+        setDefaultTime();
+        document.getElementById('alarmTitle').value = '';
+        document.getElementById('ytUrl').value = '';
+        document.getElementById('ttsText').value = '';
+
+        const container = document.getElementById('ytMasterContainer');
+        if (container) container.className = 'mode-idle';
+
+        showFormView();
+    }
+
+    // --- 3. BẬT/TẮT TRẠNG THÁI: UPDATE TRỰC TIẾP LÊN SHEET & BIẾN ALARMS ---
+    async function toggleAlarm(id) {
+        unlockAudio();
+        const item = alarms.find(a => a.id === id);
+        if (!item) return;
+
+        item.enabled = !item.enabled;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+        renderAlarms();
+
+        const rowData = createRowData(item);
+        updateSheetStatus('syncing', `Đang cập nhật mốc ${item.time} trên Sheet...`);
+
+        try {
+            await callAPI({
+                act: 'updateByPosVal',
+                pos: 0,
+                val: item.id,
+                sheet: SHEET_ALARM,
+                spread: SPREAD_ALARM,
+                data: JSON.stringify(rowData)
+            });
+            updateSheetStatus('synced', `Đã ${item.enabled ? 'bật' : 'tắt'} mốc ${item.time} trên Sheet`);
+            showToast(`Đã ${item.enabled ? 'bật' : 'tắt'} mốc ${item.time} trên Google Sheet!`, 'info');
+        } catch (e) {
+            console.warn('[Toggle Sheet Error]', e);
+            updateSheetStatus('error', 'Lỗi cập nhật trạng thái lên Sheet');
+        }
+    }
+
+    // --- 4. SỬA MỐC: NẠP VÀO FORM VÀ CHUYỂN SANG MÀN HÌNH FORM ---
+    function editAlarm(id) {
+        unlockAudio();
+        const item = alarms.find(a => a.id === id);
+        if (!item) return;
+
+        editingAlarmId = id;
+
+        // Chọn Type
+        selectAlarmType(item.type || 'youtube');
+
+        // Điền giờ & tiêu đề
+        document.getElementById('alarmTime').value = item.time;
+        document.getElementById('alarmTitle').value = item.title || '';
+
+        // Điền theo Type
+        if (item.type === 'tts') {
+            document.getElementById('ttsText').value = item.ttsText || '';
+            document.getElementById('ttsLanguage').value = item.language || 'vi-VN';
+        } else {
+            document.getElementById('ytUrl').value = item.youtubeUrl || '';
+            onYtUrlChange();
+        }
+
+        // Cập nhật giao diện form
+        document.getElementById('formCardTitle').innerHTML = `<span>✏️ Chỉnh sửa mốc: <b style="color:var(--accent-blue);">${item.time}</b></span>`;
+        const badge = document.getElementById('editingModeBadge');
+        if (badge) badge.style.display = 'inline-block';
+        document.getElementById('btnSubmitForm').innerHTML = `<span>💾 Cập nhật lên Sheet</span>`;
+
+        showFormView();
+        showToast(`Đang chỉnh sửa mốc ${item.time}. Thay đổi xong hãy bấm Cập nhật!`, 'info');
+    }
+
+    function cancelEditAlarm() {
+        showListView();
+        showToast('Đã quay lại danh sách.', 'info');
+    }
+
+    // --- 5. XÓA MỐC: XÓA TRỰC TIẾP KHỎI SHEET & BIẾN ALARMS ---
+    async function deleteAlarm(id) {
+        unlockAudio();
+        const item = alarms.find(a => a.id === id);
+        if (!item) return;
+
+        if (!confirm(`Bạn có chắc muốn xóa mốc báo thức ${item.time} (${item.title}) khỏi Google Sheet?`)) {
+            return;
+        }
+
+        updateSheetStatus('syncing', `Đang xóa mốc ${item.time} khỏi Sheet...`);
+
+        try {
+            await callAPI({
+                act: 'deleteByPosVal',
+                pos: 0,
+                val: id,
+                sheet: SHEET_ALARM,
+                spread: SPREAD_ALARM
+            });
+
+            alarms = alarms.filter(a => a.id !== id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+            renderAlarms();
+
+            if (editingAlarmId === id) cancelEditAlarm();
+
+            updateSheetStatus('synced', `Đã xóa mốc ${item.time} khỏi Sheet`);
+            showToast(`🗑️ Đã xóa mốc ${item.time} khỏi Google Sheet!`, 'info');
+        } catch (err) {
+            console.error('[Delete Sheet Error]:', err);
+            alarms = alarms.filter(a => a.id !== id);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+            renderAlarms();
+            updateSheetStatus('error', 'Lỗi xóa khỏi Sheet');
+            showToast('⚠️ Lỗi xóa khỏi Google Sheet!', 'error');
+        }
+    }
+
+    // --- 6. HIỂN THỊ DANH SÁCH BÁO THỨC TRÊN GIAO DIỆN SÁNG ---
+    function renderAlarms() {
+        const listEl = document.getElementById('alarmList');
+        const badgeEl = document.getElementById('alarmCountBadge');
+        const activeCountEl = document.getElementById('activeCountText');
+
+        const activeCount = alarms.filter(a => a.enabled).length;
+        if (badgeEl) badgeEl.innerText = `(${alarms.length} mốc)`;
+        if (activeCountEl) activeCountEl.innerText = `${activeCount} mốc đang bật`;
+
+        if (isLoadingFromSheet) {
+            listEl.innerHTML = `
+                <div style="text-align: center; padding: 40px 16px; color: var(--accent-blue);">
+                    <div style="font-size: 2.2rem; margin-bottom: 10px; animation: spin 1s infinite linear; display: inline-block;">🔄</div>
+                    <div style="font-weight: 700; font-size: 1rem; color: var(--text-main);">Đang tải dữ liệu trực tiếp từ Google Sheet...</div>
+                    <div style="font-size: 0.8rem; color: var(--text-sub); margin-top: 6px;">Spreadsheet: 1HNJrXP3JzAwH6AdDHKVSBv1izYSPCu8nksb1BFdNDuc</div>
+                </div>`;
+            return;
+        }
+
+        if (!alarms || alarms.length === 0) {
+            listEl.innerHTML = `
+                <div class="empty-hint">
+                    <div style="font-size: 2.5rem; margin-bottom: 12px;">⏰</div>
+                    <div style="font-size: 1.1rem; font-weight: 700; color: var(--text-main);">Chưa có mốc báo thức nào</div>
+                    <div style="margin-top: 6px; font-size: 0.88rem; color: var(--text-sub);">Bấm vào nút bên dưới để tạo mốc báo thức mới hoặc nạp nhanh 2 mốc mẫu!</div>
+                    <div style="display: flex; justify-content: center; gap: 10px; margin-top: 18px; flex-wrap: wrap;">
+                        <button type="button" class="btn btn-primary" style="flex: none; min-width: 170px;" onclick="openCreateView()">
+                            ➕ Thêm báo thức mới
+                        </button>
+                        <button type="button" class="preset-pill" style="font-weight: 700; padding: 10px 18px; font-size: 0.85rem;" onclick="loadSampleAlarms()">
+                            ⚡ Nạp 2 mốc mẫu (YT & TTS)
+                        </button>
+                    </div>
+                </div>`;
+            return;
+        }
+
+        alarms.sort((a, b) => a.time.localeCompare(b.time));
+
+        listEl.innerHTML = alarms.map(a => {
+            const isTts = (a.type === 'tts');
+            const typeBadge = isTts
+                ? `<span class="badge-type tts">🗣️ TTS</span>`
+                : `<span class="badge-type yt">▶️ YouTube</span>`;
+            
+            const detailBadge = isTts
+                ? `<span class="badge-lang">${a.language || 'vi-VN'}</span>`
+                : `<span class="badge-cloud">${a.vid ? a.vid : 'Video'}</span>`;
+
+            const previewText = isTts
+                ? `💬 "${escapeHtml(a.ttsText || 'Chưa nhập lời thoại')}"`
+                : `🔗 ${escapeHtml(a.youtubeUrl || '')}`;
+
+            const isEditingThis = (editingAlarmId === a.id);
+
+            return `
+            <div class="alarm-item ${a.enabled ? '' : 'disabled'}" style="${isEditingThis ? 'border-color: var(--accent-blue); background: var(--accent-blue-light); box-shadow: 0 0 12px rgba(2, 132, 199, 0.2);' : ''}">
+                <div class="alarm-info">
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <div class="alarm-time">${a.time}</div>
+                        ${isEditingThis ? '<span style="font-size: 0.72rem; background: var(--warning-light); color: var(--warning); border: 1px solid #fde68a; font-weight: 700; padding: 2px 6px; border-radius: 4px;">Đang sửa</span>' : ''}
+                    </div>
+                    <div class="alarm-title">${escapeHtml(a.title || 'Mốc báo thức')}</div>
+                    <div class="alarm-content-preview">${previewText}</div>
+                    <div class="alarm-badges">
+                        ${typeBadge}
+                        ${detailBadge}
+                        <span class="badge-cloud" title="ID trên Sheet: ${escapeHtml(a.id)}">ID: ${escapeHtml(a.id.slice(-6))}</span>
+                    </div>
+                </div>
+                <div class="alarm-actions">
+                    <button type="button" class="btn-icon btn-edit" title="Sửa mốc này" onclick="editAlarm('${a.id}')">✏️</button>
+                    <button type="button" class="btn-icon btn-test" title="Phát thử mốc này" onclick="triggerAlarmNow('${a.id}')">▶️</button>
+                    <button type="button" class="btn-icon" title="Xóa khỏi Google Sheet" onclick="deleteAlarm('${a.id}')">🗑️</button>
+                    <label class="toggle-switch" title="${a.enabled ? 'Đang bật - bấm để tắt' : 'Đang tắt - bấm để bật'}">
+                        <input type="checkbox" ${a.enabled ? 'checked' : ''} onchange="toggleAlarm('${a.id}')">
+                        <span class="toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+            `;
+        }).join('');
+    }
+
+    // ĐẨY TẤT CẢ BIẾN ALARMS LÊN GOOGLE SHEET
+    async function pushAllAlarmsToSheet() {
+        if (!alarms || alarms.length === 0) {
+            showToast('Chưa có mốc nào trong biến để đẩy lên Sheet!', 'info');
+            return;
+        }
+        updateSheetStatus('syncing', `Đang đẩy ${alarms.length} mốc lên Sheet...`);
+        let successCount = 0;
+        for (const a of alarms) {
+            const rowData = createRowData(a);
+            try {
+                await callAPI({
+                    act: 'updateByPosVal',
+                    pos: 0,
+                    val: a.id,
+                    sheet: SHEET_ALARM,
+                    spread: SPREAD_ALARM,
+                    data: JSON.stringify(rowData)
+                });
+                successCount++;
+            } catch (e) {}
+        }
+        updateSheetStatus('synced', `Đã đẩy thành công ${successCount}/${alarms.length} mốc`);
+        showToast(`✅ Đã đồng bộ ${successCount} mốc lên Google Sheet thành công!`, 'success');
+    }
+
+    // NẠP 2 MẪU TRỰC TIẾP LÊN SHEET (1 MẪU YOUTUBE + 1 MẪU TTS)
+    async function loadSampleAlarms() {
+        unlockAudio();
+        const now = new Date();
+
+        const t1 = new Date(now.getTime() + 2 * 60000);
+        const h1 = String(t1.getHours()).padStart(2, '0');
+        const m1 = String(t1.getMinutes()).padStart(2, '0');
+
+        const t2 = new Date(now.getTime() + 5 * 60000);
+        const h2 = String(t2.getHours()).padStart(2, '0');
+        const m2 = String(t2.getMinutes()).padStart(2, '0');
+
+        // Mẫu 1: YouTube Audio
+        const sampleYt = {
+            id: 'alarm_yt_' + Date.now(),
+            time: `${h1}:${m1}`,
+            type: 'youtube',
+            title: 'Nhạc Báo Thức YouTube',
+            youtubeUrl: SAMPLE_PRESETS[0].url,
+            vid: SAMPLE_PRESETS[0].vid,
+            ttsText: '',
+            language: 'vi-VN',
+            enabled: true,
+            loop: true
+        };
+
+        // Mẫu 2: TTS Giọng đọc
+        const sampleTts = {
+            id: 'alarm_tts_' + (Date.now() + 1),
+            time: `${h2}:${m2}`,
+            type: 'tts',
+            title: 'Chào Buổi Sáng (Giọng Đọc TTS)',
+            youtubeUrl: '',
+            vid: '',
+            ttsText: 'Chào bạn, đã đến giờ hẹn báo thức rồi! Chúc bạn một ngày mới ngập tràn năng lượng và làm việc thật hiệu quả.',
+            language: 'vi-VN',
+            enabled: true,
+            loop: true
+        };
+
+        alarms.push(sampleYt, sampleTts);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(alarms));
+        renderAlarms();
+
+        // Ghi trực tiếp lên Google Sheet
+        updateSheetStatus('syncing', 'Đang nạp 2 mốc mẫu vào Google Sheet...');
+        try {
+            await callAPI({
+                act: 'add',
+                sheet: SHEET_ALARM,
+                spread: SPREAD_ALARM,
+                data: JSON.stringify(createRowData(sampleYt))
+            });
+            await callAPI({
+                act: 'add',
+                sheet: SHEET_ALARM,
+                spread: SPREAD_ALARM,
+                data: JSON.stringify(createRowData(sampleTts))
+            });
+            updateSheetStatus('synced', `Đã lưu 2 mốc mẫu (YT & TTS) lên Sheet`);
+            showToast('✅ Đã nạp 2 mốc mẫu (YouTube & TTS) lên Google Sheet!', 'success');
+        } catch (e) {
+            console.warn('[Sample Sheet Error]', e);
+        }
+    }
+
+    // THỬ CẤU HÌNH HIỆN TẠI TRÊN FORM
+    function testCurrentConfig() {
+        unlockAudio();
+        if (currentSelectedType === 'tts') {
+            const text = document.getElementById('ttsText').value.trim() || 'Chào bạn, đây là âm thanh giọng đọc thử nghiệm của báo thức!';
+            const lang = document.getElementById('ttsLanguage').value || 'vi-VN';
+            speakTts(text, lang, false);
+            showToast(`🗣️ Đang phát thử giọng đọc (${lang})...`, 'info');
+        } else {
+            startPreplay(30);
+        }
+    }
+
+    function setTtsSample(text) {
+        document.getElementById('ttsText').value = text;
+        showToast('Đã điền câu mẫu vào lời thoại TTS!', 'info');
+    }
+
+    function applySamplePreset(url, label) {
+        unlockAudio();
+        selectAlarmType('youtube');
+        document.getElementById('ytUrl').value = url;
+        document.getElementById('alarmTitle').value = label;
+        onYtUrlChange();
+        showToast('Đã chọn bài nhạc mẫu YouTube!', 'info');
+    }
+
+    // Trợ giúp chỉnh giờ nhanh
+    function addMinutesToInput(mins) {
+        const input = document.getElementById('alarmTime');
+        const now = new Date();
+        const future = new Date(now.getTime() + mins * 60000);
+        const hh = String(future.getHours()).padStart(2, '0');
+        const mm = String(future.getMinutes()).padStart(2, '0');
+        if (input) input.value = `${hh}:${mm}`;
+    }
+
+    function setTimeInput(timeStr) {
+        const input = document.getElementById('alarmTime');
+        if (input) input.value = timeStr;
+    }
+
+    function setDefaultTime() {
+        const d = new Date();
+        d.setMinutes(d.getMinutes() + 5);
+        const hh = String(d.getHours()).padStart(2, '0');
+        const mm = String(d.getMinutes()).padStart(2, '0');
+        const el = document.getElementById('alarmTime');
+        if (el) el.value = `${hh}:${mm}`;
+    }
+    setDefaultTime();
+
+    // Trích xuất ID YouTube chuẩn xác
+    function extractYouTubeId(url) {
+        if (!url) return '';
+        url = url.trim();
+        if (/^[a-zA-Z0-9_-]{11}$/.test(url)) return url;
+        const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+        const match = url.match(regExp);
+        return (match && match[2].length === 11) ? match[2] : '';
+    }
+
+    // Đảm bảo Web Audio không bị treo bởi chính sách trình duyệt
+    function unlockAudio() {
+        if (!audioCtx) {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (AudioContext) audioCtx = new AudioContext();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+            audioCtx.resume();
+        }
+        if (navigator.wakeLock && navigator.wakeLock.request) {
+            navigator.wakeLock.request('screen').catch(() => {});
+        }
+    }
+
+    // TIẾNG CHUÔNG CHIME ĐỆM TRƯỚC KHI ĐỌC TTS
+    function playChime() {
+        unlockAudio();
+        if (!audioCtx) return;
+        try {
+            const now = audioCtx.currentTime;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(587.33, now); // D5
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.15); // A5
+
+            gain.gain.setValueAtTime(0.2, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            osc.start(now);
+            osc.stop(now + 0.5);
+        } catch (e) {}
+    }
+
+    // PHÁT GIỌNG ĐỌC TTS (WEB SPEECH API)
+    function speakTts(text, lang = 'vi-VN', isLoopingAlarm = false) {
+        unlockAudio();
+        playChime();
+
+        if (!('speechSynthesis' in window)) {
+            alert('Trình duyệt của bạn không hỗ trợ tính năng Web Speech API TTS.');
+            return;
+        }
+
+        window.speechSynthesis.cancel(); // Dừng câu trước nếu có
+
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang || 'vi-VN';
+        utterance.rate = 0.95;
+        utterance.pitch = 1.0;
+
+        // Chọn giọng phù hợp nếu có sẵn trong danh sách voices
+        const voices = window.speechSynthesis.getVoices();
+        const matchedVoice = voices.find(v => v.lang === lang || v.lang.replace('_', '-').startsWith(lang.slice(0, 2)));
+        if (matchedVoice) {
+            utterance.voice = matchedVoice;
+        }
+
+        utterance.onend = () => {
+            // Nếu là báo thức đang reo, lặp lại giọng đọc sau 1.5 giây cho đến khi tắt
+            if (isLoopingAlarm && activeRingingAlarm && activeRingingAlarm.type === 'tts') {
+                ttsLoopInterval = setTimeout(() => {
+                    if (activeRingingAlarm && activeRingingAlarm.type === 'tts') {
+                        speakTts(text, lang, true);
+                    }
+                }, 1500);
+            }
+        };
+
+        window.speechSynthesis.speak(utterance);
+    }
+
+    // DỪNG GIỌNG ĐỌC TTS
+    function stopTts() {
+        clearTimeout(ttsLoopInterval);
+        if ('speechSynthesis' in window) {
+            window.speechSynthesis.cancel();
+        }
+    }
+
+    // ĐỒNG HỒ THỜI GIAN THỰC & QUÉT MỐC BÁO THỨC TỪ BIẾN ALARMS
+    function updateClock() {
+        const now = new Date();
+        const h = String(now.getHours()).padStart(2, '0');
+        const m = String(now.getMinutes()).padStart(2, '0');
+        const s = String(now.getSeconds()).padStart(2, '0');
+        const timeStr = `${h}:${m}:${s}`;
+        const clockEl = document.getElementById('clockTime');
+        if (clockEl) clockEl.innerText = timeStr;
+
+        const options = { weekday: 'long', year: 'numeric', month: 'numeric', day: 'numeric' };
+        const dateEl = document.getElementById('clockDate');
+        if (dateEl) dateEl.innerText = now.toLocaleDateString('vi-VN', options);
+
+        // QUÉT TỪ BIẾN ALARMS ĐỂ KÍCH HOẠT CHUÔNG BÁO THỨC
+        if (s === '00' && !activeRingingAlarm) {
+            checkAlarms(`${h}:${m}`);
+        }
+    }
+
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    // EMBED YOUTUBE URL TRÁNH LỖI ERROR 153
+    function buildYouTubeEmbedUrl(vid, autoplay = 0, loop = 0) {
+        let url = `https://www.youtube.com/embed/${vid}?enablejsapi=1&playsinline=1&autoplay=${autoplay}&mute=0&controls=1&rel=0`;
+        if (loop) {
+            url += `&loop=1&playlist=${vid}`;
+        }
+        return url;
+    }
+
+    function sendYtCommand(func, args = []) {
+        const iframe = document.getElementById('ytIframe');
+        if (iframe && iframe.contentWindow) {
+            iframe.contentWindow.postMessage(JSON.stringify({
+                event: 'command',
+                func: func,
+                args: args
+            }), '*');
+        }
+    }
+
+    function onYtUrlChange() {
+        const url = document.getElementById('ytUrl').value;
+        const vid = extractYouTubeId(url);
+        const container = document.getElementById('ytMasterContainer');
+        const iframe = document.getElementById('ytIframe');
+
+        if (vid) {
+            container.className = 'mode-preview';
+            const targetSrc = buildYouTubeEmbedUrl(vid, 0, 0);
+            if (!iframe.src || !iframe.src.includes(vid)) {
+                iframe.src = targetSrc;
+            }
+        }
+    }
+
+    // Phát thử YouTube 30s rồi Pause
+    function startPreplay(seconds = 30) {
+        unlockAudio();
+        const url = document.getElementById('ytUrl').value;
+        const vid = extractYouTubeId(url);
+        if (!vid) {
+            alert('Vui lòng dán link hoặc Video ID YouTube hợp lệ!');
+            return;
+        }
+
+        const container = document.getElementById('ytMasterContainer');
+        const iframe = document.getElementById('ytIframe');
+        const banner = document.getElementById('preplayStatus');
+        const preplayText = document.getElementById('preplayText');
+
+        container.className = 'mode-preview';
+        banner.style.display = 'flex';
+
+        const loop = document.getElementById('continuousLoop').checked ? 1 : 0;
+        const targetSrc = buildYouTubeEmbedUrl(vid, 1, loop);
+
+        if (!iframe.src || !iframe.src.includes(vid)) {
+            iframe.src = targetSrc;
+        }
+
+        const burstUnlock = () => {
+            sendYtCommand('unMute');
+            sendYtCommand('setVolume', 100);
+            sendYtCommand('playVideo');
+        };
+        setTimeout(burstUnlock, 300);
+        setTimeout(burstUnlock, 800);
+
+        let remain = seconds;
+        preplayText.innerText = `🔊 Đang phát thử YouTube: còn ${remain}s (sẽ tự Pause)...`;
+
+        clearInterval(preplayInterval);
+        clearTimeout(preplayTimer);
+
+        preplayInterval = setInterval(() => {
+            remain--;
+            if (remain > 0) {
+                preplayText.innerText = `🔊 Đang phát thử YouTube: còn ${remain}s (sẽ tự Pause)...`;
+            } else {
+                pausePreplay();
+            }
+        }, 1000);
+
+        preplayTimer = setTimeout(pausePreplay, seconds * 1000);
+    }
+
+    function pausePreplay() {
+        clearInterval(preplayInterval);
+        clearTimeout(preplayTimer);
+        sendYtCommand('pauseVideo');
+
+        const banner = document.getElementById('preplayStatus');
+        const preplayText = document.getElementById('preplayText');
+        const container = document.getElementById('ytMasterContainer');
+
+        if (preplayText) preplayText.innerText = '⏸️ Đã Pause! Đến giờ hẹn sẽ tự động phát tiếp.';
+
+        setTimeout(() => {
+            if (banner) banner.style.display = 'none';
+            if (!activeRingingAlarm) {
+                container.className = 'mode-idle';
+            }
+        }, 1200);
+    }
+
+    function triggerAlarmNow(id) {
+        unlockAudio();
+        const item = alarms.find(a => a.id === id);
+        if (item) triggerAlarm(item);
+    }
+
+    function escapeHtml(str) {
+        return (str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[m]);
+    }
+
+    // QUÉT TỪ BIẾN ALARMS ĐỂ KÍCH HOẠT BÁO THỨC
+    function checkAlarms(currentHHMM) {
+        const match = alarms.find(a => a.enabled && a.time === currentHHMM);
+        if (match) {
+            triggerAlarm(match);
+        }
+    }
+
+    // KÍCH HOẠT REO BÁO THỨC (HỖ TRỢ CẢ YOUTUBE & TTS)
+    function triggerAlarm(alarm) {
+        unlockAudio();
+        activeRingingAlarm = alarm;
+
+        const overlay = document.getElementById('ringOverlay');
+        const ringTime = document.getElementById('ringTime');
+        const ringTitle = document.getElementById('ringTitle');
+        const ringSubtext = document.getElementById('ringSubtext');
+        const container = document.getElementById('ytMasterContainer');
+        const iframe = document.getElementById('ytIframe');
+
+        ringTime.innerText = alarm.time;
+        ringTitle.innerText = `${alarm.type === 'tts' ? '🗣️' : '🎵'} ${alarm.title || 'Báo thức'}`;
+
+        overlay.style.display = 'flex';
+
+        if (alarm.type === 'tts') {
+            // === PHÁT BÁO THỨC BẰNG GIỌNG ĐỌC TTS ===
+            container.className = 'mode-idle';
+            ringSubtext.innerText = `💬 Lời thoại: "${alarm.ttsText || ''}" (${alarm.language || 'vi-VN'})`;
+            speakTts(alarm.ttsText || 'Đã đến giờ báo thức rồi! Xin mời thức dậy!', alarm.language || 'vi-VN', true);
+        } else {
+            // === PHÁT BÁO THỨC BẰNG YOUTUBE ===
+            ringSubtext.innerText = `▶️ Video: ${alarm.vid || 'YouTube Audio'}`;
+            container.className = 'mode-ringing';
+
+            const targetSrc = buildYouTubeEmbedUrl(alarm.vid, 1, alarm.loop ? 1 : 0);
+            if (!iframe.src || !iframe.src.includes(alarm.vid)) {
+                iframe.src = targetSrc;
+            }
+
+            const burstPlay = () => {
+                sendYtCommand('unMute');
+                sendYtCommand('setVolume', 100);
+                sendYtCommand('playVideo');
+            };
+            burstPlay();
+            setTimeout(burstPlay, 400);
+            setTimeout(burstPlay, 1000);
+            setTimeout(burstPlay, 2000);
+        }
+    }
+
+    // TẮT CHUÔNG BÁO THỨC
+    function stopAlarm() {
+        activeRingingAlarm = null;
+        stopTts();
+        sendYtCommand('pauseVideo');
+
+        const overlay = document.getElementById('ringOverlay');
+        const container = document.getElementById('ytMasterContainer');
+
+        overlay.style.display = 'none';
+
+        if (currentSelectedType === 'youtube') {
+            const currentInputVid = extractYouTubeId(document.getElementById('ytUrl').value);
+            if (currentInputVid) {
+                container.className = 'mode-preview';
+            } else {
+                container.className = 'mode-idle';
+            }
+        } else {
+            container.className = 'mode-idle';
+        }
+    }
+
+    ['click', 'touchstart'].forEach(evt => {
+        document.addEventListener(evt, unlockAudio, { once: true, passive: true });
+    });
+
+    // KHI MỞ TRANG: TỰ ĐỘNG TẢI DỮ LIỆU TRỰC TIẾP TỪ GOOGLE SHEET VÀO BIẾN `alarms`
+    loadAlarmsFromSheet(false);
+</script>
+</body>
+</html>

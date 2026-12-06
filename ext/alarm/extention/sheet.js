@@ -112,7 +112,10 @@ function rowToAlarm(row) {
   const type = (rawType === 'website' || rawType === 'youtube') ? rawType : 'tts';
 
   const rawVoiceType = String(row[12] || 'azure_male');
-  const ttsVoiceType = (rawVoiceType === 'azure_female' || rawVoiceType === 'web_speech') ? rawVoiceType : 'azure_male';
+  const ttsVoiceType = (rawVoiceType === 'azure_female' || rawVoiceType === 'browser_default' || rawVoiceType === 'web_speech')
+    ? rawVoiceType
+    : 'azure_male';
+  const voiceGender = ttsVoiceType === 'azure_female' ? 'female' : 'male';
 
   const rawOpenMode = String(row[11] || 'new_tab');
   const openMode = (rawOpenMode === 'active_tab' || rawOpenMode === 'new_window') ? rawOpenMode : 'new_tab';
@@ -135,6 +138,7 @@ function rowToAlarm(row) {
     websiteUrl: row[10] ? String(row[10]) : undefined,
     openMode,
     ttsVoiceType,
+    voiceGender,
     voiceSpeed: row[13] !== undefined && row[13] !== '' ? Number(row[13]) : 1.0,
     repeatCount: row[14] !== undefined && row[14] !== '' ? Number(row[14]) : 1,
     daysOfWeek: days,

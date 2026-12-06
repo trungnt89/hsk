@@ -132,6 +132,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (hudTime) hudTime.textContent = timeStr;
     const ttsClock = document.getElementById('ttsClock');
     if (ttsClock) ttsClock.textContent = timeStr;
+    const webHudTime = document.getElementById('webHudTime');
+    if (webHudTime) webHudTime.textContent = timeStr;
   };
   updateClock();
   setInterval(updateClock, 1000);
@@ -141,8 +143,13 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (finalUrl) {
       if (!/^https?:\/\//i.test(finalUrl)) finalUrl = 'https://' + finalUrl;
 
+      const floatingHeader = document.querySelector('.floating-header');
+      if (floatingHeader) floatingHeader.style.display = 'none';
+
       const webLayer = document.getElementById('webLayer');
-      if (webLayer) webLayer.style.display = 'flex';
+      if (webLayer) webLayer.style.display = 'block';
+      const webHudTitle = document.getElementById('webHudTitle');
+      if (webHudTitle) webHudTitle.textContent = alarm.title || 'Thông báo';
       const webUrlDisplay = document.getElementById('webUrlDisplay');
       if (webUrlDisplay) webUrlDisplay.textContent = finalUrl;
       const webIframe = document.getElementById('webIframe');
@@ -227,14 +234,14 @@ document.addEventListener('DOMContentLoaded', async () => {
     if (playMode === 'duration') startDurationCountdown();
   }
 
-  document.getElementById('btnStop').addEventListener('click', () => {
+  const handleStop = () => {
     isStopped = true;
     stopAllAudio();
     closeChildWebWindow();
     closeAlarmWindow();
-  });
+  };
 
-  document.getElementById('btnSnooze').addEventListener('click', () => {
+  const handleSnooze = () => {
     isStopped = true;
     if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
       chrome.runtime.sendMessage({ action: 'SNOOZE_ALARM', alarmId: alarm.id, minutes: 5 });
@@ -242,7 +249,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     stopAllAudio();
     closeChildWebWindow();
     closeAlarmWindow();
-  });
+  };
+
+  document.getElementById('btnStop')?.addEventListener('click', handleStop);
+  document.getElementById('btnWebCornerClose')?.addEventListener('click', handleStop);
+  document.getElementById('btnSnooze')?.addEventListener('click', handleSnooze);
 });
 
 function formatCountdown(totalSeconds) {

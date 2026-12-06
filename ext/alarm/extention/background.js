@@ -1,6 +1,12 @@
 // Service Worker Manifest V3 - Smart Alarm Engine v2.1
+importScripts('sheet.js');
+
 const ALARMS_STORAGE_KEY = 'smart_alarms_v2_light';
 const ASSISTIVE_STORAGE_KEY = 'assistive_enabled';
+const AUTO_SYNC_SHEET_ENABLED_KEY = 'auto_sync_sheet_enabled';
+const AUTO_SYNC_SHEET_STATUS_KEY = 'auto_sync_sheet_status';
+const SYNC_SHEET_ALARM_NAME = 'sync_sheet_5m';
+const AUTO_SYNC_INTERVAL_MINUTES = 5;
 
 async function setupYouTubeRefererRules() {
   if (typeof chrome !== 'undefined' && chrome.declarativeNetRequest && chrome.declarativeNetRequest.updateDynamicRules) {
@@ -49,11 +55,13 @@ async function setupYouTubeRefererRules() {
 chrome.runtime.onInstalled.addListener(() => {
   setupYouTubeRefererRules();
   scheduleAllAlarms();
+  ensureAutoSyncAlarm();
 });
 
 chrome.runtime.onStartup.addListener(() => {
   setupYouTubeRefererRules();
   scheduleAllAlarms();
+  ensureAutoSyncAlarm();
 });
 
 const WEBSITE_COUNTDOWNS_KEY = 'website_tab_countdowns';
@@ -216,16 +224,100 @@ if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.onRemoved) {
   });
 }
 
+function isInternalSystemAlarm(name) {
+  return (
+    name === SYNC_SHEET_ALARM_NAME ||
+    name.startsWith('close_tab_') ||
+    name.startsWith('step_tab_') ||
+    name.startsWith('snooze_')
+  );
+}
+
+async function ensureAutoSyncAlarm() {
+  if (typeof chrome === 'undefined' || !chrome.alarms || !chrome.storage || !chrome.storage.local) return;
+  const data = await chrome.storage.local.get(AUTO_SYNC_SHEET_ENABLED_KEY);
+  const isEnabled = data[AUTO_SYNC_SHEET_ENABLED_KEY] !== false;
+
+  if (!isEnabled) {
+    await chrome.alarms.clear(SYNC_SHEET_ALARM_NAME).catch(() => {});
+    return;
+  }
+
+  const existing = await chrome.alarms.get(SYNC_SHEET_ALARM_NAME).catch(() => null);
+  if (!existing || existing.periodInMinutes !== AUTO_SYNC_INTERVAL_MINUTES) {
+    chrome.alarms.create(SYNC_SHEET_ALARM_NAME, {
+      delayInMinutes: AUTO_SYNC_INTERVAL_MINUTES,
+      periodInMinutes: AUTO_SYNC_INTERVAL_MINUTES
+    });
+  }
+}
+
+async function syncAlarmsFromServerAndReset({ force = false } = {}) {
+  try {
+    const data = await chrome.storage.local.get([AUTO_SYNC_SHEET_ENABLED_KEY, ALARMS_STORAGE_KEY]);
+    const isEnabled = data[AUTO_SYNC_SHEET_ENABLED_KEY] !== false;
+    if (!force && !isEnabled) {
+      return { success: false, skipped: true, reason: 'disabled' };
+    }
+
+    const token = typeof getStoredAuthToken === 'function' ? await getStoredAuthToken() : '';
+    if (!token) {
+      const status = { ok: false, time: Date.now(), reason: 'Chưa có Token Authorization' };
+      await chrome.storage.local.set({ [AUTO_SYNC_SHEET_STATUS_KEY]: status });
+      return { success: false, reason: status.reason };
+    }
+
+    const sheetAlarms = await fetchAlarmsFromSheet();
+    if (!Array.isArray(sheetAlarms) || sheetAlarms.length === 0) {
+      const status = { ok: true, count: 0, time: Date.now(), note: 'Sheet trống, giữ nguyên dữ liệu hiện tại' };
+      await chrome.storage.local.set({ [AUTO_SYNC_SHEET_STATUS_KEY]: status });
+      return { success: true, count: 0, changed: false };
+    }
+
+    const normalized = sheetAlarms.map(a => ({
+      ...a,
+      daysOfWeek: (a.daysOfWeek && Array.isArray(a.daysOfWeek) && a.daysOfWeek.length > 0)
+        ? a.daysOfWeek
+        : [0, 1, 2, 3, 4, 5, 6]
+    }));
+
+    const prevList = data[ALARMS_STORAGE_KEY] || [];
+    const changed = JSON.stringify(prevList) !== JSON.stringify(normalized);
+
+    if (changed) {
+      await chrome.storage.local.set({
+        [ALARMS_STORAGE_KEY]: normalized,
+        sheet_applied_ts: Date.now()
+      });
+      await scheduleAllAlarms();
+    }
+
+    const status = {
+      ok: true,
+      count: normalized.length,
+      changed,
+      time: Date.now()
+    };
+    await chrome.storage.local.set({ [AUTO_SYNC_SHEET_STATUS_KEY]: status });
+    return { success: true, count: normalized.length, changed };
+  } catch (err) {
+    const status = {
+      ok: false,
+      time: Date.now(),
+      reason: err && err.message ? err.message : 'Lỗi đồng bộ Sheet'
+    };
+    await chrome.storage.local.set({ [AUTO_SYNC_SHEET_STATUS_KEY]: status }).catch(() => {});
+    return { success: false, reason: status.reason };
+  }
+}
+
 async function scheduleAllAlarms() {
   const existing = await chrome.alarms.getAll();
-  for (const al of existing) {
-    if (!al.name.startsWith('close_tab_') && !al.name.startsWith('step_tab_') && !al.name.startsWith('snooze_')) {
-      await chrome.alarms.clear(al.name);
-    }
-  }
+  const existingMap = new Map(existing.map(al => [al.name, al]));
+
   const data = await chrome.storage.local.get(ALARMS_STORAGE_KEY);
   let alarms = data[ALARMS_STORAGE_KEY] || [];
-  
+
   let hasUpdate = false;
   alarms = alarms.map(a => {
     if (!a.daysOfWeek || !Array.isArray(a.daysOfWeek) || a.daysOfWeek.length === 0) {
@@ -238,12 +330,36 @@ async function scheduleAllAlarms() {
     await chrome.storage.local.set({ [ALARMS_STORAGE_KEY]: alarms });
   }
 
+  const enabledAlarms = alarms.filter(a => a && a.enabled && a.id && a.time);
+  const activeIds = new Set(enabledAlarms.map(a => a.id));
+
+  for (const al of existing) {
+    if (!isInternalSystemAlarm(al.name) && !activeIds.has(al.name)) {
+      await chrome.alarms.clear(al.name);
+    }
+  }
+
   const now = new Date();
 
-  alarms.forEach(alarm => {
-    if (!alarm.enabled) return;
+  for (const alarm of enabledAlarms) {
+    const parts = String(alarm.time).split(':').map(Number);
+    const hours = parts[0];
+    const minutes = parts[1];
+    if (isNaN(hours) || isNaN(minutes)) continue;
 
-    const [hours, minutes] = alarm.time.split(':').map(Number);
+    // Giữ nguyên chrome.alarm nếu mốc giờ:phút & chu kỳ không đổi để không làm lỡ mốc sát giờ
+    const prevAlarm = existingMap.get(alarm.id);
+    if (prevAlarm && prevAlarm.periodInMinutes === 1440) {
+      const prevDate = new Date(prevAlarm.scheduledTime);
+      if (prevDate.getHours() === hours && prevDate.getMinutes() === minutes) {
+        continue;
+      }
+    }
+
+    if (prevAlarm) {
+      await chrome.alarms.clear(alarm.id);
+    }
+
     const target = new Date();
     target.setHours(hours, minutes, 0, 0);
 
@@ -255,10 +371,14 @@ async function scheduleAllAlarms() {
       when: target.getTime(),
       periodInMinutes: 1440
     });
-  });
+  }
 }
 
 chrome.alarms.onAlarm.addListener(async (alarmInfo) => {
+  if (alarmInfo.name === SYNC_SHEET_ALARM_NAME) {
+    await syncAlarmsFromServerAndReset();
+    return;
+  }
   if (alarmInfo.name.startsWith('close_tab_')) {
     const tabId = parseInt(alarmInfo.name.replace('close_tab_', ''), 10);
     if (!isNaN(tabId)) {
@@ -413,6 +533,16 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message.action === 'RESCHEDULE_ALARMS') {
     scheduleAllAlarms().then(() => sendResponse({ success: true }));
+    return true;
+  }
+
+  if (message.action === 'CONFIGURE_AUTO_SYNC') {
+    ensureAutoSyncAlarm().then(() => sendResponse({ success: true }));
+    return true;
+  }
+
+  if (message.action === 'SYNC_SHEET_NOW') {
+    syncAlarmsFromServerAndReset({ force: true }).then((result) => sendResponse(result));
     return true;
   }
 

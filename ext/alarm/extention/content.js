@@ -178,42 +178,37 @@
   }
 
   function renderTabCountdownWidget(state) {
-    const existing = document.getElementById('smart-alarm-tab-countdown');
-    if (existing) existing.remove();
+    document.getElementById('smart-alarm-tab-countdown')?.remove();
+    document.getElementById('smart-alarm-tab-close')?.remove();
+
+    const closeWrap = document.createElement('div');
+    closeWrap.id = 'smart-alarm-tab-close';
+    closeWrap.innerHTML = `
+      <button type="button" class="satc-icon-btn satc-corner-close" title="Đóng cửa sổ" aria-label="Đóng">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
+    `;
+    document.documentElement.appendChild(closeWrap);
 
     const box = document.createElement('div');
     box.id = 'smart-alarm-tab-countdown';
-    box.innerHTML = `
-      <span class="satc-badge">⏳</span>
-      <div class="satc-info">
-        <div class="satc-title"></div>
-        <div class="satc-timer"></div>
-      </div>
-      <button type="button" class="satc-btn satc-keep" title="Hủy tự động đóng và giữ lại tab">Giữ lại</button>
-      <button type="button" class="satc-btn satc-close" title="Đóng tab ngay">✕ Đóng</button>
-    `;
+    box.innerHTML = `<div class="satc-timer"></div>`;
     document.documentElement.appendChild(box);
 
-    const titleEl = box.querySelector('.satc-title');
     const timerEl = box.querySelector('.satc-timer');
-    const keepBtn = box.querySelector('.satc-keep');
-    const closeBtn = box.querySelector('.satc-close');
-
-    if (titleEl) titleEl.textContent = state.title || 'Báo thức Website';
+    const cornerCloseBtn = closeWrap.querySelector('.satc-corner-close');
 
     let intervalId = null;
 
-    keepBtn.addEventListener('click', () => {
-      if (intervalId) clearInterval(intervalId);
-      chrome.runtime.sendMessage({ action: 'CANCEL_TAB_COUNTDOWN' }, () => {
-        box.remove();
-      });
-    });
-
-    closeBtn.addEventListener('click', () => {
+    const handleCloseTab = () => {
       if (intervalId) clearInterval(intervalId);
       chrome.runtime.sendMessage({ action: 'CLOSE_MY_TAB' });
-    });
+    };
+
+    cornerCloseBtn?.addEventListener('click', handleCloseTab);
 
     const updateTick = () => {
       if (state.playMode === 'duration') {

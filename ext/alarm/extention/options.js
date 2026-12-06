@@ -4,6 +4,9 @@ const DB_VERSION = 1;
 const STORE_NAME = 'alarms';
 const ALARMS_STORAGE_KEY = 'smart_alarms_v2_light';
 const ASSISTIVE_STORAGE_KEY = 'assistive_enabled';
+const AUTO_SYNC_SHEET_ENABLED_KEY = 'auto_sync_sheet_enabled';
+const AUTO_SYNC_SHEET_STATUS_KEY = 'auto_sync_sheet_status';
+const AUTO_SYNC_INTERVAL_MS = 5 * 60 * 1000;
 
 const DEFAULT_SAMPLES = [
   {
@@ -179,6 +182,27 @@ async function bulkSaveDBAlarms(items) {
   await syncToChromeStorage();
 }
 
+async function replaceAllDBAlarms(items, { skipChromeSync = false } = {}) {
+  try {
+    const db = await openAlarmDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite');
+      const store = tx.objectStore(STORE_NAME);
+      store.clear();
+      for (const item of items) {
+        store.put(item);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch (err) {
+    console.warn('Replace all alarms error:', err);
+  }
+  if (!skipChromeSync) {
+    await syncToChromeStorage();
+  }
+}
+
 async function clearAllDBAlarms() {
   try {
     const db = await openAlarmDB();
@@ -210,12 +234,77 @@ async function syncToChromeStorage() {
   }
 }
 
+let isApplyingBackgroundSync = false;
+
+async function syncFromSheetLocalAndReset() {
+  try {
+    const token = getEffectiveAzureToken();
+    if (!token || typeof fetchAlarmsFromSheet !== 'function') return;
+    const sheetAlarms = await fetchAlarmsFromSheet();
+    if (Array.isArray(sheetAlarms) && sheetAlarms.length > 0) {
+      await replaceAllDBAlarms(sheetAlarms);
+      alarms = await getDBAlarms();
+      renderAlarmsList();
+      const status = { ok: true, count: sheetAlarms.length, changed: true, time: Date.now() };
+      localStorage.setItem(AUTO_SYNC_SHEET_STATUS_KEY, JSON.stringify(status));
+      updateAutoSyncStatusText(true, status);
+    }
+  } catch (err) {
+    const status = { ok: false, time: Date.now(), reason: err && err.message ? err.message : 'Lỗi đồng bộ Sheet' };
+    localStorage.setItem(AUTO_SYNC_SHEET_STATUS_KEY, JSON.stringify(status));
+    updateAutoSyncStatusText(true, status);
+  }
+}
+
+function setupAutoSyncWatcher() {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener(async (changes, namespace) => {
+      if (namespace !== 'local') return;
+      if (changes[AUTO_SYNC_SHEET_STATUS_KEY]) {
+        const d = await chrome.storage.local.get([AUTO_SYNC_SHEET_ENABLED_KEY]);
+        updateAutoSyncStatusText(d[AUTO_SYNC_SHEET_ENABLED_KEY] !== false, changes[AUTO_SYNC_SHEET_STATUS_KEY].newValue);
+      }
+      if (changes[ALARMS_STORAGE_KEY] && Array.isArray(changes[ALARMS_STORAGE_KEY].newValue)) {
+        if (isApplyingBackgroundSync) return;
+        isApplyingBackgroundSync = true;
+        try {
+          const incoming = changes[ALARMS_STORAGE_KEY].newValue;
+          if (JSON.stringify(incoming) !== JSON.stringify(alarms)) {
+            await replaceAllDBAlarms(incoming, { skipChromeSync: true });
+            const meta = await chrome.storage.local.get('sheet_applied_ts');
+            if (meta && meta.sheet_applied_ts) {
+              localStorage.setItem('sheet_applied_ts', String(meta.sheet_applied_ts));
+            }
+            alarms = incoming;
+            renderAlarmsList();
+          }
+        } finally {
+          isApplyingBackgroundSync = false;
+        }
+      }
+    });
+  }
+
+  // Nếu chạy ở chế độ web (không có chrome.alarms background), dùng timer 5 phút dự phòng
+  if (typeof chrome === 'undefined' || !chrome.alarms) {
+    setInterval(() => {
+      const enabled = localStorage.getItem(AUTO_SYNC_SHEET_ENABLED_KEY) !== 'false';
+      if (enabled) {
+        syncFromSheetLocalAndReset();
+      }
+    }, AUTO_SYNC_INTERVAL_MS);
+  } else if (chrome.runtime && chrome.runtime.sendMessage) {
+    chrome.runtime.sendMessage({ action: 'CONFIGURE_AUTO_SYNC' });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', async () => {
   initClock();
   setupVoiceGenderControls();
   await loadAndRenderAlarms();
   setupEventListeners();
   setupSettingsModal();
+  setupAutoSyncWatcher();
 });
 
 function initClock() {
@@ -331,6 +420,18 @@ function setFormDays(days) {
 }
 
 async function loadAndRenderAlarms() {
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    try {
+      const stored = await chrome.storage.local.get([ALARMS_STORAGE_KEY, 'sheet_applied_ts']);
+      const remoteTs = Number(stored.sheet_applied_ts || 0);
+      const localTs = Number(localStorage.getItem('sheet_applied_ts') || 0);
+      if (remoteTs > localTs && Array.isArray(stored[ALARMS_STORAGE_KEY]) && stored[ALARMS_STORAGE_KEY].length > 0) {
+        await replaceAllDBAlarms(stored[ALARMS_STORAGE_KEY], { skipChromeSync: true });
+        localStorage.setItem('sheet_applied_ts', String(remoteTs));
+      }
+    } catch (e) {}
+  }
+
   let rawAlarms = await getDBAlarms();
   if (rawAlarms.length === 0) {
     await bulkSaveDBAlarms(DEFAULT_SAMPLES);
@@ -1180,7 +1281,7 @@ function setupEventListeners() {
         updateStatusBanner('⏳ Đang kết nối lấy dữ liệu từ Google Sheets...', 'info');
         const sheetAlarms = await fetchAlarmsFromSheet();
         if (sheetAlarms && sheetAlarms.length > 0) {
-          await bulkSaveDBAlarms(sheetAlarms);
+          await replaceAllDBAlarms(sheetAlarms);
           alarms = await getDBAlarms();
           renderAlarmsList();
           updateStatusBanner(`✅ Đã lấy thành công ${sheetAlarms.length} mốc từ Google Sheets!`, 'success');
@@ -1573,7 +1674,27 @@ function setupSettingsModal() {
       }
       syncFormAzureTokenState();
       updateTokenBadgeUI(Boolean(val));
+      if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+        chrome.runtime.sendMessage({ action: 'CONFIGURE_AUTO_SYNC' });
+      }
       updateStatusBanner(val ? '🔑 Đã lưu Token Google Sheets!' : 'Đã xóa Token Google Sheets!', 'success');
+    });
+  }
+
+  // Toggle tự động đồng bộ Sheet mỗi 5 phút
+  const toggleAutoSync = document.getElementById('settingModalAutoSyncSheet');
+  if (toggleAutoSync) {
+    toggleAutoSync.addEventListener('change', async (e) => {
+      const isEnabled = e.target.checked;
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+        await chrome.storage.local.set({ [AUTO_SYNC_SHEET_ENABLED_KEY]: isEnabled });
+        if (chrome.runtime && chrome.runtime.sendMessage) {
+          chrome.runtime.sendMessage({ action: 'CONFIGURE_AUTO_SYNC' });
+        }
+      } else {
+        localStorage.setItem(AUTO_SYNC_SHEET_ENABLED_KEY, isEnabled ? 'true' : 'false');
+      }
+      updateAutoSyncStatusText(isEnabled, null);
     });
   }
 
@@ -1589,7 +1710,7 @@ function setupSettingsModal() {
         btnPull.textContent = '⏳ Đang tải...';
         const sheetAlarms = await fetchAlarmsFromSheet();
         if (sheetAlarms.length > 0) {
-          await bulkSaveDBAlarms(sheetAlarms);
+          await replaceAllDBAlarms(sheetAlarms);
           alarms = await getDBAlarms();
           renderAlarmsList();
           syncMsg.style.display = 'block';
@@ -1695,6 +1816,29 @@ function setupSettingsModal() {
   }
 }
 
+function updateAutoSyncStatusText(isEnabled, statusObj) {
+  const statusEl = document.getElementById('modalAutoSyncStatus');
+  if (!statusEl) return;
+
+  if (!isEnabled) {
+    statusEl.textContent = 'Đang tắt — Chỉ đồng bộ khi bạn bấm nút Lấy Từ Sheet thủ công.';
+    return;
+  }
+
+  if (statusObj && statusObj.time) {
+    const timeLabel = new Date(statusObj.time).toLocaleTimeString('vi-VN');
+    if (statusObj.ok) {
+      const countTxt = statusObj.count !== undefined ? ` (${statusObj.count} mốc)` : '';
+      statusEl.textContent = `Đang bật (5 phút / lần) — Đồng bộ gần nhất lúc ${timeLabel}${countTxt}.`;
+    } else {
+      statusEl.textContent = `Đang bật (5 phút / lần) — Lần gần nhất ${timeLabel}: ${statusObj.reason || 'Chưa đồng bộ'}.`;
+    }
+    return;
+  }
+
+  statusEl.textContent = 'Đang bật (5 phút / lần) — Tự động đồng bộ cấu hình từ Server Sheet và đặt lại báo thức thông minh.';
+}
+
 async function syncModalSettingsUI() {
   const toggle = document.getElementById('settingModalToggleAssistive');
   if (toggle) {
@@ -1703,6 +1847,24 @@ async function syncModalSettingsUI() {
       toggle.checked = d[ASSISTIVE_STORAGE_KEY] === true;
     } else {
       toggle.checked = localStorage.getItem(ASSISTIVE_STORAGE_KEY) === 'true';
+    }
+  }
+
+  const autoSyncToggle = document.getElementById('settingModalAutoSyncSheet');
+  if (autoSyncToggle) {
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      const d = await chrome.storage.local.get([AUTO_SYNC_SHEET_ENABLED_KEY, AUTO_SYNC_SHEET_STATUS_KEY]);
+      const isEnabled = d[AUTO_SYNC_SHEET_ENABLED_KEY] !== false;
+      autoSyncToggle.checked = isEnabled;
+      updateAutoSyncStatusText(isEnabled, d[AUTO_SYNC_SHEET_STATUS_KEY] || null);
+    } else {
+      const isEnabled = localStorage.getItem(AUTO_SYNC_SHEET_ENABLED_KEY) !== 'false';
+      autoSyncToggle.checked = isEnabled;
+      let statusObj = null;
+      try {
+        statusObj = JSON.parse(localStorage.getItem(AUTO_SYNC_SHEET_STATUS_KEY) || 'null');
+      } catch (e) {}
+      updateAutoSyncStatusText(isEnabled, statusObj);
     }
   }
 }

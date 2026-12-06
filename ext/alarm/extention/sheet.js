@@ -74,7 +74,9 @@ function createRowData(alarm) {
     alarm.ttsVoiceType || 'azure_male',
     alarm.voiceSpeed !== undefined ? Number(alarm.voiceSpeed) : 1.0,
     alarm.repeatCount !== undefined ? Number(alarm.repeatCount) : 1,
-    JSON.stringify(days)
+    JSON.stringify(days),
+    alarm.playMode || 'repeat',
+    alarm.playDurationSeconds !== undefined ? Number(alarm.playDurationSeconds) : 0
   ];
 }
 
@@ -115,6 +117,10 @@ function rowToAlarm(row) {
   const rawOpenMode = String(row[11] || 'new_tab');
   const openMode = (rawOpenMode === 'active_tab' || rawOpenMode === 'new_window') ? rawOpenMode : 'new_tab';
 
+  const rawPlayMode = String(row[16] || 'repeat').toLowerCase();
+  const playMode = rawPlayMode === 'duration' ? 'duration' : 'repeat';
+  const playDurationSeconds = row[17] !== undefined && row[17] !== '' ? (Number(row[17]) || 0) : 0;
+
   return {
     id: idStr,
     time: timeStr,
@@ -131,7 +137,9 @@ function rowToAlarm(row) {
     ttsVoiceType,
     voiceSpeed: row[13] !== undefined && row[13] !== '' ? Number(row[13]) : 1.0,
     repeatCount: row[14] !== undefined && row[14] !== '' ? Number(row[14]) : 1,
-    daysOfWeek: days
+    daysOfWeek: days,
+    playMode,
+    playDurationSeconds
   };
 }
 

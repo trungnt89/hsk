@@ -152,10 +152,112 @@
     }
   }
 
+  function formatCountdown(totalSeconds) {
+    const sec = Math.max(0, Math.floor(Number(totalSeconds) || 0));
+    if (sec > 3600) {
+      const hrs = Math.floor(sec / 3600);
+      const mins = Math.floor((sec % 3600) / 60);
+      const rem = sec % 60;
+      return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+    }
+    const mins = Math.floor(sec / 60);
+    const rem = sec % 60;
+    return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function initTabCountdown() {
+    if (window.top !== window) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+
+    try {
+      chrome.runtime.sendMessage({ action: 'GET_TAB_COUNTDOWN' }, (res) => {
+        if (chrome.runtime.lastError || !res || !res.countdown) return;
+        renderTabCountdownWidget(res.countdown);
+      });
+    } catch (e) {}
+  }
+
+  function renderTabCountdownWidget(state) {
+    const existing = document.getElementById('smart-alarm-tab-countdown');
+    if (existing) existing.remove();
+
+    const box = document.createElement('div');
+    box.id = 'smart-alarm-tab-countdown';
+    box.innerHTML = `
+      <span class="satc-badge">⏳</span>
+      <div class="satc-info">
+        <div class="satc-title"></div>
+        <div class="satc-timer"></div>
+      </div>
+      <button type="button" class="satc-btn satc-keep" title="Hủy tự động đóng và giữ lại tab">Giữ lại</button>
+      <button type="button" class="satc-btn satc-close" title="Đóng tab ngay">✕ Đóng</button>
+    `;
+    document.documentElement.appendChild(box);
+
+    const titleEl = box.querySelector('.satc-title');
+    const timerEl = box.querySelector('.satc-timer');
+    const keepBtn = box.querySelector('.satc-keep');
+    const closeBtn = box.querySelector('.satc-close');
+
+    if (titleEl) titleEl.textContent = state.title || 'Báo thức Website';
+
+    let intervalId = null;
+
+    keepBtn.addEventListener('click', () => {
+      if (intervalId) clearInterval(intervalId);
+      chrome.runtime.sendMessage({ action: 'CANCEL_TAB_COUNTDOWN' }, () => {
+        box.remove();
+      });
+    });
+
+    closeBtn.addEventListener('click', () => {
+      if (intervalId) clearInterval(intervalId);
+      chrome.runtime.sendMessage({ action: 'CLOSE_MY_TAB' });
+    });
+
+    const updateTick = () => {
+      if (state.playMode === 'duration') {
+        const remSec = Math.max(0, Math.ceil((state.endTime - Date.now()) / 1000));
+        const remStr = formatCountdown(remSec);
+        const totalStr = formatCountdown(state.totalSeconds);
+        if (remSec <= 0) {
+          timerEl.textContent = `✅ Hết giờ (${totalStr}) - Đang đóng...`;
+          if (intervalId) clearInterval(intervalId);
+          chrome.runtime.sendMessage({ action: 'CLOSE_MY_TAB' });
+          return;
+        }
+        timerEl.textContent = `Còn ${remStr} / ${totalStr}`;
+      } else if (state.totalRepeats === 0) {
+        timerEl.textContent = '♾️ Đang mở (Không tự đóng)';
+        if (intervalId) clearInterval(intervalId);
+      } else {
+        const remStep = Math.max(0, Math.ceil((state.stepEndTime - Date.now()) / 1000));
+        if (remStep <= 0 && state.remainingRepeats <= 1) {
+          timerEl.textContent = `✅ Hết ${state.totalRepeats} lần - Đang đóng...`;
+          if (intervalId) clearInterval(intervalId);
+          chrome.runtime.sendMessage({ action: 'CLOSE_MY_TAB' });
+          return;
+        }
+        timerEl.textContent = remStep <= 0
+          ? `🔄 Đang chuyển lượt...`
+          : `Còn ${state.remainingRepeats}/${state.totalRepeats} lần (${remStep}s)`;
+      }
+    };
+
+    updateTick();
+    if (state.playMode === 'duration' || state.totalRepeats > 0) {
+      intervalId = setInterval(updateTick, 1000);
+    }
+  }
+
   // Khởi chạy khi trang tải xong
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', initAssistive);
+    document.addEventListener('DOMContentLoaded', () => {
+      initAssistive();
+      initTabCountdown();
+    });
   } else {
     initAssistive();
+    initTabCountdown();
   }
 })();

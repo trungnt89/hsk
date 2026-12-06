@@ -239,6 +239,52 @@ function initClock() {
   setInterval(update, 1000);
 }
 
+let currentSettingsToken = (localStorage.getItem('gsheet_auth_token') || '').trim();
+
+function getEffectiveAzureToken() {
+  if (currentSettingsToken) return currentSettingsToken;
+  return (localStorage.getItem('gsheet_auth_token') || '').trim();
+}
+
+function openSettingsModalForToken() {
+  const settingsBtn = document.getElementById('btnOpenSettingsModal');
+  if (settingsBtn) settingsBtn.click();
+  setTimeout(() => {
+    document.getElementById('modalSheetAuthToken')?.focus();
+  }, 50);
+}
+
+function syncFormAzureTokenState() {
+  const tokenInput = document.getElementById('formAzureToken');
+  const ttsTokenNotice = document.getElementById('ttsTokenNoticeBadge');
+  const settingsToken = getEffectiveAzureToken();
+  const hasToken = Boolean(settingsToken);
+
+  if (tokenInput) {
+    tokenInput.readOnly = true;
+    tokenInput.value = hasToken ? '✅ Đã cài đặt trong Cài Đặt' : '';
+    tokenInput.placeholder = hasToken ? 'Đã cài đặt trong Cài Đặt' : 'Chưa cài đặt trong Cài Đặt';
+    tokenInput.classList.toggle('input-token-missing', !hasToken);
+  }
+
+  if (ttsTokenNotice) {
+    if (hasToken) {
+      ttsTokenNotice.style.display = 'none';
+    } else {
+      ttsTokenNotice.style.display = 'flex';
+      ttsTokenNotice.classList.add('tts-token-error');
+      ttsTokenNotice.innerHTML = `
+        <span>🚨 Chưa cài đặt Token Azure trong <strong>Cài Đặt</strong>! Vui lòng vào trang Cài Đặt để thiết lập.</span>
+        <button type="button" id="btnGoToSettingsForToken" class="btn-goto-settings-error">⚙️ Đến trang Cài Đặt</button>
+      `;
+      const goBtn = document.getElementById('btnGoToSettingsForToken');
+      if (goBtn) {
+        goBtn.addEventListener('click', openSettingsModalForToken);
+      }
+    }
+  }
+}
+
 function setupVoiceGenderControls() {
   const speedSlider = document.getElementById('formVoiceSpeed');
   const speedDisplay = document.getElementById('speedDisplay');
@@ -250,13 +296,14 @@ function setupVoiceGenderControls() {
 
   const tokenInput = document.getElementById('formAzureToken');
   if (tokenInput) {
-    const savedToken = localStorage.getItem('azure_tts_token');
-    if (savedToken) tokenInput.value = savedToken;
-    tokenInput.addEventListener('input', (e) => {
-      const val = e.target.value.trim();
-      if (val) localStorage.setItem('azure_tts_token', val);
+    tokenInput.readOnly = true;
+    tokenInput.addEventListener('click', () => {
+      if (!getEffectiveAzureToken()) {
+        openSettingsModalForToken();
+      }
     });
   }
+  syncFormAzureTokenState();
 }
 
 function updateDayButtonsUI() {
@@ -312,23 +359,18 @@ function updateStatusBanner(message, type = 'success') {
   const text = document.getElementById('statusText');
   if (!banner || !text) return;
 
-  text.textContent = message;
-  if (type === 'success') {
-    banner.style.background = '#f0fdf4';
-    banner.style.borderColor = '#bbf7d0';
-    banner.style.color = '#166534';
-    if (icon) icon.textContent = '🟢';
-  } else if (type === 'info') {
-    banner.style.background = '#eff6ff';
-    banner.style.borderColor = '#bfdbfe';
-    banner.style.color = '#1d4ed8';
-    if (icon) icon.textContent = 'ℹ️';
-  } else if (type === 'error') {
-    banner.style.background = '#fef2f2';
-    banner.style.borderColor = '#fecaca';
-    banner.style.color = '#991b1b';
-    if (icon) icon.textContent = '⚠️';
+  if (type !== 'error') {
+    banner.style.display = 'none';
+    text.textContent = '';
+    return;
   }
+
+  text.textContent = message;
+  banner.style.display = 'flex';
+  banner.style.background = '#fef2f2';
+  banner.style.borderColor = '#fecaca';
+  banner.style.color = '#991b1b';
+  if (icon) icon.textContent = '⚠️';
 }
 
 function getAlarmPeriod(timeStr) {
@@ -372,7 +414,9 @@ function renderAlarmCard(a, today) {
         <div class="alarm-card-time-group">
           <span class="alarm-time">${a.time}</span>
           ${badgeHtml}
-          <span class="badge badge-warning" title="Số lần lặp lại chuông">🔁 ${a.repeatCount === 0 ? 'Vô tận' : (a.repeatCount !== undefined ? a.repeatCount : 10) + 'l'}</span>
+          ${a.playMode === 'duration' && Number(a.playDurationSeconds) > 0
+            ? `<span class="badge badge-warning" title="Thời gian phát báo thức">⏱️ ${formatDurationBadge(Number(a.playDurationSeconds))}</span>`
+            : `<span class="badge badge-warning" title="Số lần lặp lại chuông">🔁 ${a.repeatCount === 0 ? '♾️ Không giới hạn' : (a.repeatCount !== undefined ? a.repeatCount : 10) + 'l'}</span>`}
         </div>
         <label class="switch" title="${a.enabled ? 'Đang bật - Nhấp để tắt' : 'Đang tắt - Nhấp để bật'}">
           <input type="checkbox" class="toggle-switch" data-id="${a.id}" ${a.enabled ? 'checked' : ''}>
@@ -550,17 +594,7 @@ function renderAlarmsList() {
     eveningListEl = document.getElementById('eveningAlarmsList');
   }
 
-  // Handle density mode
-  const isCompact = localStorage.getItem('alarms_density_mode') === 'compact';
-  if (isCompact) {
-    container.classList.add('density-compact');
-  } else {
-    container.classList.remove('density-compact');
-  }
-  const densityBtnText = document.getElementById('densityBtnText');
-  if (densityBtnText) {
-    densityBtnText.textContent = isCompact ? 'Xem Chi Tiết' : 'Xem Gọn';
-  }
+  container.classList.remove('density-compact');
 
   filtered.sort((a, b) => a.time.localeCompare(b.time));
   const today = new Date().getDay();
@@ -628,14 +662,16 @@ function renderAlarmsList() {
       }
 
       if (item.type === 'website') {
-        let finalUrl = (item.websiteUrl || 'https://vnexpress.net').trim();
-        if (!/^https?:\/\//i.test(finalUrl)) finalUrl = 'https://' + finalUrl;
-        if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-          chrome.tabs.create({ url: finalUrl, active: true });
+        if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+          await syncToChromeStorage();
+          chrome.runtime.sendMessage({ action: 'TRIGGER_TEST', alarmId: id, alarmData: item }, () => {
+            if (chrome.runtime.lastError) {
+              openWebsiteWithAlarm(item);
+            }
+          });
         } else {
-          window.open(finalUrl, '_blank');
+          openWebsiteWithAlarm(item);
         }
-        updateStatusBanner(`🌐 Đã mở website: ${finalUrl}`, 'success');
         return;
       }
 
@@ -773,38 +809,130 @@ async function toggleAlarm(id, enabled) {
   }
 }
 
+function formatDurationBadge(seconds) {
+  const total = Math.max(1, Math.round(Number(seconds) || 0));
+  if (total < 60) return `${total}s`;
+  const mins = Math.floor(total / 60);
+  const rem = total % 60;
+  return rem === 0 ? `${mins}p` : `${mins}p${rem}s`;
+}
+
+function getDefaultNextMinuteTime() {
+  const next = new Date(Date.now() + 60 * 1000);
+  const hh = String(next.getHours()).padStart(2, '0');
+  const mm = String(next.getMinutes()).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+function getFormPlayUnit() {
+  const unitEl = document.getElementById('formPlayUnit');
+  return unitEl && unitEl.value === 'minutes' ? 'minutes' : 'repeat';
+}
+
+function getFormPlayMode() {
+  return getFormPlayUnit() === 'minutes' ? 'duration' : 'repeat';
+}
+
+function getFormPlayNumericValue() {
+  const valEl = document.getElementById('formPlayValue');
+  const unit = getFormPlayUnit();
+  const rawVal = valEl ? parseInt(valEl.value, 10) : NaN;
+  if (unit === 'minutes') {
+    return !isNaN(rawVal) && rawVal > 0 ? rawVal : 60;
+  }
+  if (!isNaN(rawVal) && rawVal >= 0) {
+    return rawVal;
+  }
+  return 10;
+}
+
+function getFormDurationSeconds() {
+  if (getFormPlayUnit() !== 'minutes') return 0;
+  return getFormPlayNumericValue() * 60;
+}
+
+function getFormRepeatCount() {
+  if (getFormPlayUnit() === 'minutes') return 0;
+  return getFormPlayNumericValue();
+}
+
+function syncPlayModeUI() {
+  const unit = getFormPlayUnit();
+  const valEl = document.getElementById('formPlayValue');
+  const rawVal = valEl ? parseInt(valEl.value, 10) : NaN;
+  const badge = document.getElementById('playModeBadge');
+
+  if (valEl) {
+    valEl.min = unit === 'minutes' ? '1' : '0';
+  }
+
+  document.querySelectorAll('.btn-play-preset').forEach(btn => {
+    const btnUnit = btn.getAttribute('data-unit');
+    const btnVal = parseInt(btn.getAttribute('data-value'), 10);
+    btn.classList.toggle('active', btnUnit === unit && !isNaN(rawVal) && btnVal === rawVal);
+  });
+
+  if (badge) {
+    if (unit === 'minutes') {
+      const mins = !isNaN(rawVal) && rawVal > 0 ? rawVal : 60;
+      badge.textContent = `⏱️ ${mins} phút`;
+    } else if (rawVal === 0) {
+      badge.textContent = '♾️ Không giới hạn';
+    } else {
+      const count = !isNaN(rawVal) && rawVal > 0 ? rawVal : 10;
+      badge.textContent = `🔁 Lặp ${count} lần`;
+    }
+  }
+}
+
+function setFormPlaySetting(unit, value) {
+  const normalizedUnit = unit === 'minutes' ? 'minutes' : 'repeat';
+  const unitEl = document.getElementById('formPlayUnit');
+  const valEl = document.getElementById('formPlayValue');
+
+  if (unitEl) unitEl.value = normalizedUnit;
+  if (valEl) {
+    const fallback = normalizedUnit === 'minutes' ? 60 : 10;
+    const num = Number(value);
+    valEl.value = String(!isNaN(num) && (normalizedUnit === 'repeat' ? num >= 0 : num >= 1) ? Math.round(num) : fallback);
+  }
+  syncPlayModeUI();
+}
+
+function setAlarmType(type, shouldResetRepeat = true) {
+  const normalizedType = (type === 'tts' || type === 'youtube') ? type : 'website';
+  const typeInput = document.getElementById('formType');
+  if (typeInput) typeInput.value = normalizedType;
+
+  document.querySelectorAll('.btn-type-option').forEach(btn => {
+    btn.classList.toggle('active', btn.getAttribute('data-type') === normalizedType);
+  });
+
+  handleTypeChange(shouldResetRepeat);
+}
+
 function editAlarm(id) {
   const item = alarms.find(a => a.id === id);
   if (!item) return;
 
   document.getElementById('editAlarmId').value = item.id;
   document.getElementById('formTime').value = item.time;
-  document.getElementById('formTitle').value = item.title;
-  document.getElementById('formType').value = item.type || 'website';
-  document.getElementById('formWebUrl').value = item.websiteUrl || 'https://vnexpress.net';
+  document.getElementById('formTitle').value = item.title || 'Thông báo';
+  document.getElementById('formWebUrl').value = item.websiteUrl || '';
   document.getElementById('formYtUrl').value = item.youtubeUrl || (item.vid ? 'https://www.youtube.com/watch?v=' + item.vid : '');
   document.getElementById('formTtsText').value = item.ttsText || '';
 
-  // Đảm bảo số lần lặp lại được hiển thị chính xác theo từng mốc (kể cả 0 - Vô tận hoặc số tùy chỉnh)
-  const repeatSelect = document.getElementById('formRepeatCount');
-  const targetRepeat = item.repeatCount !== undefined 
-    ? item.repeatCount 
-    : (item.type === 'website' ? 1 : 10);
+  setAlarmType(item.type || 'website', false);
 
-  let hasOpt = false;
-  for (let i = 0; i < repeatSelect.options.length; i++) {
-    if (repeatSelect.options[i].value === String(targetRepeat)) {
-      hasOpt = true;
-      break;
-    }
+  if (item.playMode === 'duration' && Number(item.playDurationSeconds) > 0) {
+    const mins = Math.max(1, Math.round(Number(item.playDurationSeconds) / 60));
+    setFormPlaySetting('minutes', mins);
+  } else {
+    const targetRepeat = item.repeatCount !== undefined
+      ? Number(item.repeatCount)
+      : (item.type === 'website' ? 1 : 10);
+    setFormPlaySetting('repeat', targetRepeat);
   }
-  if (!hasOpt && targetRepeat !== undefined) {
-    const customOpt = document.createElement('option');
-    customOpt.value = String(targetRepeat);
-    customOpt.textContent = targetRepeat === 0 ? '♾️ Lặp vô tận' : `🔁 Lặp lại ${targetRepeat} lần (Tùy chỉnh)`;
-    repeatSelect.appendChild(customOpt);
-  }
-  repeatSelect.value = String(targetRepeat);
 
   const days = (item.daysOfWeek && Array.isArray(item.daysOfWeek) && item.daysOfWeek.length > 0)
     ? item.daysOfWeek
@@ -823,10 +951,7 @@ function editAlarm(id) {
     if (el) el.checked = true;
   }
 
-  const tokenInput = document.getElementById('formAzureToken');
-  if (tokenInput) {
-    tokenInput.value = item.authToken || localStorage.getItem('azure_tts_token') || '';
-  }
+  syncFormAzureTokenState();
 
   const speedVal = item.voiceSpeed !== undefined ? item.voiceSpeed : 1.0;
   const speedEl = document.getElementById('formVoiceSpeed');
@@ -834,10 +959,8 @@ function editAlarm(id) {
   const speedDisp = document.getElementById('speedDisplay');
   if (speedDisp) speedDisp.textContent = Number(speedVal).toFixed(2) + 'x';
 
-  handleTypeChange(false); // Truyền false để giữ nguyên số lần lặp đã lưu của mốc
   document.getElementById('formTitleText').textContent = '✏️ Chỉnh Sửa Mốc Báo Thức';
-  document.getElementById('formSection').style.display = 'block';
-  document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('formSection').style.display = 'flex';
 }
 
 let previousTypeVal = 'website';
@@ -847,24 +970,19 @@ function handleTypeChange(shouldResetRepeat = true) {
   const webGroup = document.getElementById('websiteGroup');
   const ttsGroup = document.getElementById('ttsGroup');
   const ytGroup = document.getElementById('ytGroup');
-  const repeatCountEl = document.getElementById('formRepeatCount');
+  const playModeGroup = document.getElementById('playModeGroup');
 
   webGroup.style.display = type === 'website' ? 'block' : 'none';
   ttsGroup.style.display = type === 'tts' ? 'block' : 'none';
   ytGroup.style.display = type === 'youtube' ? 'block' : 'none';
+  if (playModeGroup) {
+    playModeGroup.style.display = 'block';
+  }
 
   if (shouldResetRepeat) {
-    if (type === 'website') {
-      if (repeatCountEl) repeatCountEl.value = '1';
-    } else if (type === 'youtube') {
-      // Khi chọn YouTube: Nếu đang mang giá trị 1 của website, tự động nâng lên 10 lần chuẩn cho YouTube
-      if (repeatCountEl && (repeatCountEl.value === '1' || previousTypeVal === 'website')) {
-        repeatCountEl.value = '10';
-      }
-    } else if (type === 'tts') {
-      if (repeatCountEl && (repeatCountEl.value === '1' || previousTypeVal === 'website')) {
-        repeatCountEl.value = '5';
-      }
+    const valEl = document.getElementById('formPlayValue');
+    if (valEl && (valEl.value === '' || isNaN(parseInt(valEl.value, 10)))) {
+      setFormPlaySetting(getFormPlayUnit(), getFormPlayUnit() === 'minutes' ? 60 : 10);
     }
   }
   previousTypeVal = type;
@@ -878,35 +996,132 @@ function extractVid(url) {
   return match ? match[1] : '';
 }
 
+function openRingWindow(item) {
+  const p = new URLSearchParams();
+  p.set('id', item.id || '');
+  p.set('type', item.type || '');
+  p.set('title', item.title || '');
+  if (item.vid) p.set('vid', item.vid);
+  if (item.youtubeUrl) p.set('youtubeUrl', item.youtubeUrl);
+  if (item.websiteUrl) p.set('websiteUrl', item.websiteUrl);
+  if (item.ttsText) p.set('ttsText', item.ttsText);
+  if (item.ttsVoiceType) p.set('ttsVoiceType', item.ttsVoiceType);
+  if (item.voiceGender) p.set('voiceGender', item.voiceGender);
+  if (item.voiceSpeed) p.set('voiceSpeed', String(item.voiceSpeed));
+  if (item.playMode) p.set('playMode', item.playMode);
+  if (item.playDurationSeconds !== undefined) p.set('playDurationSeconds', String(item.playDurationSeconds));
+  if (item.repeatCount !== undefined) p.set('repeatCount', String(item.repeatCount));
+  if (item.loop !== undefined) p.set('loop', String(item.loop));
+  if (item.authToken) p.set('authToken', item.authToken);
+
+  const ringUrl = `ring.html?${p.toString()}`;
+  if (typeof chrome !== 'undefined' && chrome.windows && chrome.windows.create) {
+    chrome.windows.create({
+      url: chrome.runtime.getURL(ringUrl),
+      type: 'popup',
+      width: 1080,
+      height: 740,
+      focused: true
+    });
+  } else if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
+    chrome.tabs.create({ url: chrome.runtime.getURL(ringUrl), active: true });
+  } else {
+    window.open(ringUrl, '_blank', 'popup=yes,width=1080,height=740,scrollbars=yes,resizable=yes');
+  }
+}
+
+function openWebsiteWithAlarm(item) {
+  let finalUrl = (item.websiteUrl || 'https://vnexpress.net').trim();
+  if (!/^https?:\/\//i.test(finalUrl)) finalUrl = 'https://' + finalUrl;
+
+  const normalizedItem = {
+    ...item,
+    id: item.id || ('test_web_' + Date.now()),
+    type: 'website',
+    title: item.title || 'Mở Website',
+    websiteUrl: finalUrl
+  };
+
+  if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+    chrome.runtime.sendMessage({ action: 'TRIGGER_TEST', alarmId: normalizedItem.id, alarmData: normalizedItem }, () => {
+      if (chrome.runtime.lastError) {
+        openRingWindow(normalizedItem);
+      }
+    });
+    updateStatusBanner(`🌐 Đã mở website với bộ đếm ngược: ${finalUrl}`, 'success');
+    return;
+  }
+
+  openRingWindow(normalizedItem);
+  updateStatusBanner(`🌐 Đã mở website với bộ đếm ngược: ${finalUrl}`, 'success');
+}
+
 function setupEventListeners() {
-  // Toggle form
+  const formModal = document.getElementById('formSection');
+
+  // Toggle form popup
   document.getElementById('btnToggleForm').addEventListener('click', () => {
     document.getElementById('editAlarmId').value = '';
     document.getElementById('formTitleText').textContent = '➕ Thêm Mốc Báo Thức Mới';
     document.getElementById('alarmForm').reset();
-    document.getElementById('formTime').value = '07:00';
+    document.getElementById('formTime').value = getDefaultNextMinuteTime();
+    document.getElementById('formTitle').value = 'Thông báo';
+    document.getElementById('formWebUrl').value = '';
     setFormDays([0, 1, 2, 3, 4, 5, 6]);
+    previousTypeVal = 'website';
+    setAlarmType('website', false);
+    setFormPlaySetting('repeat', 10);
     if (document.getElementById('radioAzureMale')) document.getElementById('radioAzureMale').checked = true;
-    const tokenInput = document.getElementById('formAzureToken');
-    if (tokenInput) tokenInput.value = localStorage.getItem('azure_tts_token') || '';
+    syncFormAzureTokenState();
     const speedEl = document.getElementById('formVoiceSpeed');
     if (speedEl) speedEl.value = 1.0;
     const speedDisp = document.getElementById('speedDisplay');
     if (speedDisp) speedDisp.textContent = '1.00x';
-    handleTypeChange();
-    document.getElementById('formSection').style.display = 'block';
-    document.getElementById('formSection').scrollIntoView({ behavior: 'smooth' });
+    formModal.style.display = 'flex';
   });
 
   document.getElementById('btnCloseForm').addEventListener('click', () => {
-    document.getElementById('formSection').style.display = 'none';
+    formModal.style.display = 'none';
   });
 
   document.getElementById('btnCancelForm').addEventListener('click', () => {
-    document.getElementById('formSection').style.display = 'none';
+    formModal.style.display = 'none';
   });
 
-  document.getElementById('formType').addEventListener('change', handleTypeChange);
+  formModal.addEventListener('click', (e) => {
+    if (e.target === formModal) {
+      formModal.style.display = 'none';
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && formModal.style.display !== 'none') {
+      formModal.style.display = 'none';
+    }
+  });
+
+  // Hình thức báo thức dạng button trên cùng
+  document.querySelectorAll('.btn-type-option').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const nextType = btn.getAttribute('data-type') || 'website';
+      setAlarmType(nextType, true);
+    });
+  });
+
+  // Chế độ phát báo thức dạng button + nhập số và chọn Lần/Phút tự do
+  document.querySelectorAll('.btn-play-preset').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const unit = btn.getAttribute('data-unit') || 'repeat';
+      const val = parseInt(btn.getAttribute('data-value'), 10);
+      setFormPlaySetting(unit, val);
+    });
+  });
+
+  document.getElementById('formPlayValue')?.addEventListener('input', syncPlayModeUI);
+  document.getElementById('formPlayUnit')?.addEventListener('change', () => {
+    const unit = getFormPlayUnit();
+    setFormPlaySetting(unit, unit === 'minutes' ? 60 : 10);
+  });
 
   // Quick days buttons
   document.getElementById('btnDaysAll')?.addEventListener('click', () => setFormDays([0, 1, 2, 3, 4, 5, 6]));
@@ -937,54 +1152,18 @@ function setupEventListeners() {
     });
   });
 
-  // Search input
-  const searchInput = document.getElementById('inputSearchAlarms');
-  if (searchInput) {
-    searchInput.addEventListener('input', (e) => {
-      currentSearch = e.target.value.trim();
-      renderAlarmsList();
-    });
-  }
-
-  // Mở thử website
+  // Mở thử website dạng cửa sổ popup mới có đếm ngược
   document.getElementById('btnTestOpenWebsite').addEventListener('click', () => {
     let url = document.getElementById('formWebUrl').value.trim() || 'https://vnexpress.net';
     if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-    if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-      chrome.tabs.create({ url });
-    } else {
-      window.open(url, '_blank');
-    }
-    updateStatusBanner(`🌐 Đã mở thử: ${url}`, 'success');
-  });
-
-  // Chọn nhanh preset web
-  document.querySelectorAll('.btn-preset-web').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const url = btn.getAttribute('data-url');
-      if (url) {
-        document.getElementById('formWebUrl').value = url;
-        const currentTitle = document.getElementById('formTitle').value.trim();
-        if (!currentTitle || currentTitle.startsWith('Mở') || currentTitle.startsWith('Đọc')) {
-          document.getElementById('formTitle').value = 'Mở ' + btn.textContent.trim();
-        }
-        updateStatusBanner(`🌐 Đã chọn: ${url}`, 'info');
-      }
-    });
-  });
-
-  // Chọn nhanh preset YouTube
-  document.querySelectorAll('.btn-preset').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const vid = btn.getAttribute('data-vid');
-      if (vid) {
-        document.getElementById('formYtUrl').value = `https://www.youtube.com/watch?v=${vid}`;
-        const repeatCountEl = document.getElementById('formRepeatCount');
-        if (repeatCountEl && repeatCountEl.value === '1') {
-          repeatCountEl.value = '10';
-        }
-        updateStatusBanner(`🎵 Đã chọn âm mẫu: ${btn.textContent.trim()}`, 'info');
-      }
+    openWebsiteWithAlarm({
+      id: 'test_open_website',
+      type: 'website',
+      title: document.getElementById('formTitle').value.trim() || 'Thông báo',
+      websiteUrl: url,
+      playMode: getFormPlayMode(),
+      playDurationSeconds: getFormDurationSeconds(),
+      repeatCount: getFormRepeatCount()
     });
   });
 
@@ -1046,28 +1225,6 @@ function setupEventListeners() {
     });
   }
 
-  const btnMainLoadSamples = document.getElementById('btnMainLoadSamples');
-  if (btnMainLoadSamples) {
-    btnMainLoadSamples.addEventListener('click', async () => {
-      await bulkSaveDBAlarms(DEFAULT_SAMPLES);
-      alarms = await getDBAlarms();
-      renderAlarmsList();
-      updateStatusBanner('✨ Đã nạp thành công 5 mốc mẫu chuẩn vào danh sách!', 'success');
-    });
-  }
-
-  // Chuyển đổi mật độ hiển thị (Xem gọn / Tiêu chuẩn)
-  const btnToggleDensity = document.getElementById('btnToggleDensity');
-  if (btnToggleDensity) {
-    btnToggleDensity.addEventListener('click', () => {
-      const isCompact = localStorage.getItem('alarms_density_mode') === 'compact';
-      const nextMode = isCompact ? 'standard' : 'compact';
-      localStorage.setItem('alarms_density_mode', nextMode);
-      renderAlarmsList();
-      updateStatusBanner(nextMode === 'compact' ? '🗜️ Đã bật chế độ xem thẻ siêu gọn!' : '📰 Đã chuyển sang chế độ xem tiêu chuẩn!', 'info');
-    });
-  }
-
   // Test giọng TTS
   const btnTestTtsVoice = document.getElementById('btnTestTtsVoice');
   if (btnTestTtsVoice) {
@@ -1075,7 +1232,7 @@ function setupEventListeners() {
       if (isSpeakingTest) {
         if (typeof stopSpeaking === 'function') stopSpeaking();
         isSpeakingTest = false;
-        btnTestTtsVoice.textContent = '🔊 Thử Giọng Ngay';
+        btnTestTtsVoice.textContent = '🔊 Thử Giọng';
         updateStatusBanner('⏹️ Đã dừng thử giọng.', 'info');
         return;
       }
@@ -1083,8 +1240,7 @@ function setupEventListeners() {
       const radio = document.querySelector('input[name="voiceTypeRadio"]:checked');
       const vType = radio ? radio.value : 'azure_male';
       const speed = parseFloat(document.getElementById('formVoiceSpeed').value) || 1.0;
-      const tokenInput = document.getElementById('formAzureToken');
-      let token = (tokenInput ? tokenInput.value.trim() : '') || localStorage.getItem('azure_tts_token') || localStorage.getItem('gsheet_auth_token') || '';
+      let token = getEffectiveAzureToken();
       if (token) localStorage.setItem('azure_tts_token', token);
 
       let sampleText = document.getElementById('formTtsText').value.trim();
@@ -1099,9 +1255,10 @@ function setupEventListeners() {
       btnTestTtsVoice.textContent = '⏹️ Dừng';
       isSpeakingTest = true;
 
-      // Yêu cầu 2: Khi chưa setting token thì thông báo sử dụng mặc định trình duyệt đọc tiếng Việt
+      // Khi chưa setting token thì báo lỗi đỏ và nhắc đến trang Cài Đặt
       if (!token && vType !== 'browser_default') {
-        updateStatusBanner('⚠️ Chưa cài đặt Token: Tự động sử dụng giọng đọc Tiếng Việt mặc định của trình duyệt.', 'info');
+        syncFormAzureTokenState();
+        updateStatusBanner('🚨 Chưa cài đặt Token Azure! Vui lòng vào trang Cài Đặt để thiết lập Token.', 'error');
       } else {
         updateStatusBanner(`🗣️ Đang phát thử giọng...`, 'info');
       }
@@ -1109,61 +1266,82 @@ function setupEventListeners() {
       if (typeof speakTTS === 'function') {
         speakTTS(sampleText, vType, speed, token, () => {
           isSpeakingTest = false;
-          btnTestTtsVoice.textContent = '🔊 Thử Giọng Ngay';
+          btnTestTtsVoice.textContent = '🔊 Thử Giọng';
         });
       }
     });
   }
 
-  // Thử chuông tổng quát
+  // Thử chuông tổng quát (luôn mở cửa sổ đếm ngược & tự động đóng khi hết)
   document.getElementById('btnTestFormPreplay').addEventListener('click', () => {
     const type = document.getElementById('formType').value;
+    const playMode = getFormPlayMode();
+    const playDurationSeconds = getFormDurationSeconds();
+    const repeatCount = getFormRepeatCount(type);
+    const title = document.getElementById('formTitle').value.trim();
+
     if (type === 'website') {
       let url = document.getElementById('formWebUrl').value.trim() || 'https://vnexpress.net';
       if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
-      window.open(url, '_blank');
-    } else if (type === 'tts') {
-      const btn = document.getElementById('btnTestTtsVoice');
-      if (btn) btn.click();
+      openWebsiteWithAlarm({
+        id: 'test_preview_website',
+        type: 'website',
+        title: title || 'Thông báo',
+        websiteUrl: url,
+        playMode,
+        playDurationSeconds,
+        repeatCount
+      });
+      return;
+    }
+
+    let testItem;
+    if (type === 'tts') {
+      const radio = document.querySelector('input[name="voiceTypeRadio"]:checked');
+      const vType = radio ? radio.value : 'azure_male';
+      const speed = parseFloat(document.getElementById('formVoiceSpeed').value) || 1.0;
+      const authToken = getEffectiveAzureToken();
+      const ttsText = document.getElementById('formTtsText').value.trim() || 'Đã đến giờ báo thức rồi!';
+      testItem = {
+        id: 'test_preview_tts',
+        type: 'tts',
+        title: title || 'Thông báo',
+        ttsText,
+        ttsVoiceType: vType,
+        voiceGender: vType === 'azure_female' ? 'female' : 'male',
+        voiceSpeed: speed,
+        authToken,
+        playMode,
+        playDurationSeconds,
+        repeatCount,
+        loop: playMode === 'duration' || repeatCount !== 1
+      };
     } else {
       let ytUrl = document.getElementById('formYtUrl').value.trim() || 'https://www.youtube.com/watch?v=fuXfT4Rv_WM';
       const vid = extractVid(ytUrl) || 'fuXfT4Rv_WM';
-      const rawYtRepeat = document.getElementById('formRepeatCount').value;
-      const ytRepeatCount = rawYtRepeat === '0' ? 0 : (parseInt(rawYtRepeat, 10) || 10);
-      openRingWindow({
+      testItem = {
         id: 'test_preview_youtube',
         type: 'youtube',
-        title: document.getElementById('formTitle').value.trim() || 'Báo thức YouTube',
-        vid: vid,
+        title: title || 'Báo thức YouTube',
+        vid,
         youtubeUrl: ytUrl,
-        repeatCount: ytRepeatCount,
-        loop: ytRepeatCount === 0 || ytRepeatCount > 1
+        playMode,
+        playDurationSeconds,
+        repeatCount,
+        loop: playMode === 'duration' || repeatCount === 0 || repeatCount > 1
+      };
+    }
+
+    if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.sendMessage) {
+      chrome.runtime.sendMessage({ action: 'TRIGGER_TEST', alarmId: testItem.id, alarmData: testItem }, () => {
+        if (chrome.runtime.lastError) {
+          openRingWindow(testItem);
+        }
       });
+    } else {
+      openRingWindow(testItem);
     }
   });
-
-function openRingWindow(item) {
-  const p = new URLSearchParams();
-  p.set('id', item.id || '');
-  p.set('type', item.type || '');
-  p.set('title', item.title || '');
-  if (item.vid) p.set('vid', item.vid);
-  if (item.youtubeUrl) p.set('youtubeUrl', item.youtubeUrl);
-  if (item.ttsText) p.set('ttsText', item.ttsText);
-  if (item.ttsVoiceType) p.set('ttsVoiceType', item.ttsVoiceType);
-  if (item.voiceGender) p.set('voiceGender', item.voiceGender);
-  if (item.voiceSpeed) p.set('voiceSpeed', String(item.voiceSpeed));
-  if (item.repeatCount !== undefined) p.set('repeatCount', String(item.repeatCount));
-  if (item.loop !== undefined) p.set('loop', String(item.loop));
-  if (item.authToken) p.set('authToken', item.authToken);
-  
-  const ringUrl = `ring.html?${p.toString()}`;
-  if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
-    chrome.tabs.create({ url: chrome.runtime.getURL(ringUrl), active: true });
-  } else {
-    window.open(ringUrl, '_blank', 'width=960,height=600,scrollbars=no,resizable=yes');
-  }
-}
 
   // Submit form
   document.getElementById('alarmForm').addEventListener('submit', async (e) => {
@@ -1173,19 +1351,10 @@ function openRingWindow(item) {
     const type = document.getElementById('formType').value;
     const title = document.getElementById('formTitle').value.trim();
 
-    // Xử lý chính xác repeatCount cho YouTube / TTS / Website (bao gồm cả 0 = Lặp vô tận)
-    const rawRepeat = document.getElementById('formRepeatCount').value;
-    let repeatCount = 10;
-    if (type === 'website') {
-      repeatCount = 1;
-    } else if (rawRepeat === '0') {
-      repeatCount = 0; // 0 nghĩa là lặp vô tận
-    } else {
-      const parsed = parseInt(rawRepeat, 10);
-      repeatCount = !isNaN(parsed) && parsed >= 0 ? parsed : (type === 'youtube' ? 10 : 5);
-    }
-
-    const isLoop = type !== 'website' && repeatCount !== 1;
+    const playMode = getFormPlayMode();
+    const playDurationSeconds = getFormDurationSeconds();
+    const repeatCount = getFormRepeatCount(type);
+    const isLoop = playMode === 'duration' || repeatCount !== 1;
 
     const days = (currentFormDays && currentFormDays.length > 0)
       ? [...currentFormDays]
@@ -1195,8 +1364,10 @@ function openRingWindow(item) {
       id,
       time,
       type,
-      title: title || (type === 'website' ? 'Mở Website' : type === 'tts' ? 'Lời nhắc TTS' : 'Báo thức YouTube'),
+      title: title || 'Thông báo',
       enabled: true,
+      playMode,
+      playDurationSeconds,
       repeatCount,
       loop: isLoop,
       daysOfWeek: days
@@ -1214,10 +1385,7 @@ function openRingWindow(item) {
       newAlarm.voiceGender = vType === 'azure_female' ? 'female' : 'male';
       newAlarm.voiceName = vType === 'azure_female' ? 'vi-VN-HoaiMyNeural' : 'vi-VN-NamMinhNeural';
       newAlarm.voiceSpeed = parseFloat(document.getElementById('formVoiceSpeed').value) || 1.0;
-      const tokenInput = document.getElementById('formAzureToken');
-      const tokenVal = tokenInput ? tokenInput.value.trim() : '';
-      newAlarm.authToken = tokenVal;
-      if (tokenVal) localStorage.setItem('azure_tts_token', tokenVal);
+      newAlarm.authToken = getEffectiveAzureToken();
       newAlarm.ttsText = document.getElementById('formTtsText').value.trim() || 'Đã đến giờ hẹn rồi!';
     } else {
       const ytUrl = document.getElementById('formYtUrl').value.trim();
@@ -1353,12 +1521,7 @@ function setupSettingsModal() {
     }
 
     if (ttsTokenNotice) {
-      if (hasToken) {
-        ttsTokenNotice.style.display = 'none';
-      } else {
-        ttsTokenNotice.style.display = 'flex';
-        ttsTokenNotice.innerHTML = `<span>⚠️ Chưa cài đặt Token: Hệ thống sẽ tự động sử dụng giọng đọc Tiếng Việt mặc định của trình duyệt.</span>`;
-      }
+      syncFormAzureTokenState();
     }
 
     // Cập nhật thông báo chính trên thanh statusBanner theo yêu cầu
@@ -1373,12 +1536,19 @@ function setupSettingsModal() {
 
   if (typeof getStoredAuthToken === 'function') {
     getStoredAuthToken().then(saved => {
-      if (tokenInput && saved) {
-        tokenInput.value = saved;
+      currentSettingsToken = (saved || '').trim();
+      if (currentSettingsToken) {
+        localStorage.setItem('azure_tts_token', currentSettingsToken);
+      } else {
+        localStorage.removeItem('azure_tts_token');
+      }
+      if (tokenInput && currentSettingsToken) {
+        tokenInput.value = currentSettingsToken;
         updateTokenBadgeUI(true);
       } else {
         updateTokenBadgeUI(false);
       }
+      syncFormAzureTokenState();
     });
   }
 
@@ -1392,9 +1562,16 @@ function setupSettingsModal() {
   if (btnSaveToken && tokenInput) {
     btnSaveToken.addEventListener('click', async () => {
       const val = tokenInput.value.trim();
+      currentSettingsToken = val;
       if (typeof setStoredAuthToken === 'function') {
         await setStoredAuthToken(val);
       }
+      if (val) {
+        localStorage.setItem('azure_tts_token', val);
+      } else {
+        localStorage.removeItem('azure_tts_token');
+      }
+      syncFormAzureTokenState();
       updateTokenBadgeUI(Boolean(val));
       updateStatusBanner(val ? '🔑 Đã lưu Token Google Sheets!' : 'Đã xóa Token Google Sheets!', 'success');
     });

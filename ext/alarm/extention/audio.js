@@ -174,7 +174,10 @@ function speakWebSpeechVietnamese(text, rate = 1, onEnd = null) {
     // Giữ tham chiếu toàn cục tránh Chrome Garbage Collector ngắt lời giữa chừng
     window._activeUtterance = utterance;
 
+    let hasStarted = false;
     const findAndApplyVoice = () => {
+      if (hasStarted) return;
+      hasStarted = true;
       const voices = window.speechSynthesis.getVoices() || [];
       if (voices.length > 0) {
         // Tìm giọng Tiếng Việt
@@ -210,9 +213,7 @@ function speakWebSpeechVietnamese(text, rate = 1, onEnd = null) {
         findAndApplyVoice();
       };
       setTimeout(() => {
-        if (!window.speechSynthesis.speaking && !utterance.voice) {
-          findAndApplyVoice();
-        }
+        findAndApplyVoice();
       }, 250);
     }
   } catch (err) {

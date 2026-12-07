@@ -199,14 +199,12 @@ function openWebsiteDirectly(rawUrl, alarmObj = null) {
     if (chrome.windows && chrome.windows.create) {
       chrome.windows.create({
         url: finalUrl,
-        type: 'popup',
         focused: true,
         state: 'fullscreen'
       }, (win) => {
         if (chrome.runtime.lastError || !win) {
           chrome.windows.create({
             url: finalUrl,
-            type: 'popup',
             focused: true,
             state: 'maximized'
           }, (win2) => {
@@ -216,7 +214,14 @@ function openWebsiteDirectly(rawUrl, alarmObj = null) {
           });
           return;
         }
-        if (win && win.tabs && win.tabs[0] && win.tabs[0].id) {
+        if (win.id && win.state !== 'fullscreen') {
+          chrome.windows.update(win.id, { state: 'fullscreen', focused: true }, () => {
+            if (chrome.runtime.lastError) {
+              chrome.windows.update(win.id, { state: 'maximized', focused: true });
+            }
+          });
+        }
+        if (win.tabs && win.tabs[0] && win.tabs[0].id) {
           attachWebsiteTabCountdown(win.tabs[0].id, alarmObj, finalUrl);
         }
       });

@@ -146,6 +146,13 @@ document.addEventListener('DOMContentLoaded', async () => {
       const floatingHeader = document.querySelector('.floating-header');
       if (floatingHeader) floatingHeader.style.display = 'none';
 
+      try {
+        if (typeof screen !== 'undefined') {
+          window.moveTo(0, 0);
+          window.resizeTo(screen.availWidth || window.outerWidth, screen.availHeight || window.outerHeight);
+        }
+      } catch (e) {}
+
       const webLayer = document.getElementById('webLayer');
       if (webLayer) webLayer.style.display = 'block';
       const webHudTitle = document.getElementById('webHudTitle');

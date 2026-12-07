@@ -1119,16 +1119,22 @@ function openRingWindow(item) {
   if (typeof chrome !== 'undefined' && chrome.windows && chrome.windows.create) {
     chrome.windows.create({
       url: chrome.runtime.getURL(ringUrl),
-      type: 'popup',
       state: 'fullscreen',
       focused: true
     }, (win) => {
       if (chrome.runtime.lastError || !win) {
         chrome.windows.create({
           url: chrome.runtime.getURL(ringUrl),
-          type: 'popup',
           state: 'maximized',
           focused: true
+        });
+        return;
+      }
+      if (win.id && win.state !== 'fullscreen') {
+        chrome.windows.update(win.id, { state: 'fullscreen', focused: true }, () => {
+          if (chrome.runtime.lastError) {
+            chrome.windows.update(win.id, { state: 'maximized', focused: true });
+          }
         });
       }
     });

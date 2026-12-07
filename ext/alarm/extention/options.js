@@ -1120,14 +1120,24 @@ function openRingWindow(item) {
     chrome.windows.create({
       url: chrome.runtime.getURL(ringUrl),
       type: 'popup',
-      width: 1080,
-      height: 740,
+      state: 'fullscreen',
       focused: true
+    }, (win) => {
+      if (chrome.runtime.lastError || !win) {
+        chrome.windows.create({
+          url: chrome.runtime.getURL(ringUrl),
+          type: 'popup',
+          state: 'maximized',
+          focused: true
+        });
+      }
     });
   } else if (typeof chrome !== 'undefined' && chrome.tabs && chrome.tabs.create) {
     chrome.tabs.create({ url: chrome.runtime.getURL(ringUrl), active: true });
   } else {
-    window.open(ringUrl, '_blank', 'popup=yes,width=1080,height=740,scrollbars=yes,resizable=yes');
+    const w = (typeof screen !== 'undefined' && screen.availWidth) ? screen.availWidth : 1920;
+    const h = (typeof screen !== 'undefined' && screen.availHeight) ? screen.availHeight : 1080;
+    window.open(ringUrl, '_blank', `popup=yes,left=0,top=0,width=${w},height=${h},scrollbars=yes,resizable=yes`);
   }
 }
 
@@ -1159,6 +1169,13 @@ function openWebsiteWithAlarm(item) {
 
 function setupEventListeners() {
   const formModal = document.getElementById('formSection');
+
+  document.getElementById('btnSetTimePlus1')?.addEventListener('click', () => {
+    const timeEl = document.getElementById('formTime');
+    if (timeEl) {
+      timeEl.value = getDefaultNextMinuteTime();
+    }
+  });
 
   // Toggle form popup
   document.getElementById('btnToggleForm').addEventListener('click', () => {

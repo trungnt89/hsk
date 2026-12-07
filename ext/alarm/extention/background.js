@@ -201,9 +201,21 @@ function openWebsiteDirectly(rawUrl, alarmObj = null) {
         url: finalUrl,
         type: 'popup',
         focused: true,
-        width: 1080,
-        height: 740
+        state: 'fullscreen'
       }, (win) => {
+        if (chrome.runtime.lastError || !win) {
+          chrome.windows.create({
+            url: finalUrl,
+            type: 'popup',
+            focused: true,
+            state: 'maximized'
+          }, (win2) => {
+            if (win2 && win2.tabs && win2.tabs[0] && win2.tabs[0].id) {
+              attachWebsiteTabCountdown(win2.tabs[0].id, alarmObj, finalUrl);
+            }
+          });
+          return;
+        }
         if (win && win.tabs && win.tabs[0] && win.tabs[0].id) {
           attachWebsiteTabCountdown(win.tabs[0].id, alarmObj, finalUrl);
         }

@@ -832,6 +832,9 @@
         let consecutiveErrors = 0;
         let isLoadingData = true;
         let hasAppliedInitialPosition = false;
+        let hasAutoStartedOnLoad = false;
+        let pendingAutoplayResumeUid = null;
+        let autoplayGestureHookAttached = false;
         const playedInShuffleCycle = new Set();
         const playHistory = [];
 
@@ -1314,8 +1317,51 @@
             }
         }
 
+        function detachAutoplayGestureHook() {
+            if (!autoplayGestureHookAttached) return;
+            autoplayGestureHookAttached = false;
+            document.removeEventListener('click', onFirstUserGestureForAutoplay, false);
+            document.removeEventListener('keydown', onFirstUserGestureForAutoplay, false);
+        }
+
+        function onFirstUserGestureForAutoplay(e) {
+            if (e && e.type === 'keydown' && e.key === 'Escape') {
+                pendingAutoplayResumeUid = null;
+                detachAutoplayGestureHook();
+                hideNotice();
+                return;
+            }
+            if (e && e.target && e.target.closest && e.target.closest('.btn-notice-close')) {
+                pendingAutoplayResumeUid = null;
+                detachAutoplayGestureHook();
+                return;
+            }
+            let uidToResume = (e && e.target && e.target.closest && e.target.closest('.essay-card') && selectedUid)
+                ? selectedUid
+                : pendingAutoplayResumeUid;
+            if (uidToResume && !filteredTracks.some(t => t.uid === uidToResume)) {
+                uidToResume = getInitialPlayUid();
+            }
+            pendingAutoplayResumeUid = null;
+            detachAutoplayGestureHook();
+            if (uidToResume && !isPlaying) {
+                hideNotice();
+                playTrackByUid(uidToResume, 1, true, false);
+            }
+        }
+
+        function attachAutoplayGestureHook(uid) {
+            pendingAutoplayResumeUid = uid;
+            if (autoplayGestureHookAttached) return;
+            autoplayGestureHookAttached = true;
+            document.addEventListener('click', onFirstUserGestureForAutoplay, false);
+            document.addEventListener('keydown', onFirstUserGestureForAutoplay, false);
+        }
+
         function stopPlayback(updateUI = true) {
             playbackSessionId++;
+            pendingAutoplayResumeUid = null;
+            detachAutoplayGestureHook();
             isPlaying = false;
             playingUid = null;
             currentRepeatStep = 1;
@@ -1365,7 +1411,7 @@
             return null;
         }
 
-        async function playTrackByUid(uid, attemptNum = 1, pushHistory = true) {
+        async function playTrackByUid(uid, attemptNum = 1, pushHistory = true, isAutoStart = false) {
             const target = allTracks.find(t => t.uid === uid);
             if (!target) {
                 stopPlayback(true);
@@ -1376,6 +1422,8 @@
                 return;
             }
 
+            pendingAutoplayResumeUid = null;
+            detachAutoplayGestureHook();
             hideNotice();
             const mySession = ++playbackSessionId;
 
@@ -1420,6 +1468,25 @@
                 });
 
                 if (mySession !== playbackSessionId) return;
+
+                const audioEl = document.getElementById('tts-auto-audio');
+                const wasAutoplayBlocked = Boolean(
+                    audioEl && audioEl.paused && !audioEl.ended && audioEl.currentTime === 0
+                );
+                if (wasAutoplayBlocked) {
+                    isPlaying = false;
+                    playingUid = null;
+                    currentRepeatStep = 1;
+                    if (isAutoStart) {
+                        attachAutoplayGestureHook(uid);
+                        showNotice('Trình duyệt đang chặn tự động phát âm thanh. Chạm vào trang hoặc nhấn Phát để bắt đầu.');
+                    } else {
+                        showNotice('Không thể phát âm thanh. Vui lòng nhấn Phát lại.');
+                    }
+                    renderList();
+                    return;
+                }
+
                 consecutiveErrors = 0;
 
                 if (playMode === 'repeat-one') {
@@ -1658,8 +1725,18 @@
                     || allTracks.find(t => t.diaryId === String(idParam));
                 if (candidate) {
                     selectedUid = candidate.uid;
+                    hasExplicitSelection = true;
                     localStorage.setItem(STORAGE_KEYS.selectedUid, selectedUid);
                 }
+            }
+        }
+
+        function tryAutoPlayOnLoad() {
+            if (hasAutoStartedOnLoad || isPlaying || filteredTracks.length === 0) return;
+            hasAutoStartedOnLoad = true;
+            const startTrack = getInitialPlayUid();
+            if (startTrack) {
+                playTrackByUid(startTrack, 1, true, true);
             }
         }
 
@@ -1678,11 +1755,14 @@
                         await saveToDB(STORE_NAME, SHEET_DIARY, rawDiaries);
                     }
                     isLoadingData = false;
-                    hideNotice();
+                    if (!pendingAutoplayResumeUid) {
+                        hideNotice();
+                    }
                     renderList();
                     if (!isPlaying && selectedUid) {
                         scrollToCard(selectedUid, true);
                     }
+                    tryAutoPlayOnLoad();
                     return true;
                 }
                 if (allTracks.length === 0) {
@@ -1719,6 +1799,7 @@
                         if (selectedUid) {
                             scrollToCard(selectedUid, true);
                         }
+                        tryAutoPlayOnLoad();
                     }
                 }
             } catch (e) {

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Quản trị IndexedDB - Local Manager</title>
+    <script src="../com/assistive.js"></script>
+    <style>
+        :root { --primary: #3498db; --view: #9b59b6; --clear: #e74c3c; --delete: #c0392b; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #f0f2f5; padding: 20px; -webkit-text-size-adjust: 100%; }
+        .container { max-width: 1200px; margin: auto; }
+        
+        .header-box { background: white; padding: 20px; border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 20px; text-align: center; }
+        #log { background: #1e1e1e; color: #00ff00; padding: 10px; border-radius: 8px; max-height: 80px; overflow-y: auto; font-family: monospace; font-size: 11px; margin-bottom: 20px; }
+        
+        .db-card { background: white; border-radius: 10px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 15px rgba(0,0,0,0.1); }
+        .store-item { border: 1px solid #e1e4e8; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+        .store-header { background: #f8f9fa; padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e1e4e8; }
+        
+        .btn-group { display: flex; gap: 5px; flex-wrap: wrap; }
+        button { padding: 6px 12px; border: none; border-radius: 4px; cursor: pointer; font-weight: 600; font-size: 11px; color: white; transition: opacity 0.2s; }
+        button:hover { opacity: 0.8; }
+        .btn-view { background: var(--view); }
+        .btn-clear { background: var(--clear); }
+        .btn-del-row { background: var(--delete); padding: 4px 8px; }
+
+        .data-viewer { display: none; padding: 10px; background: #fff; max-height: 600px; overflow: auto; }
+        .record-card { border-bottom: 2px solid #eee; padding: 15px 5px; margin-bottom: 5px; }
+        .record-header { display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: #7f8c8d; margin-bottom: 5px; border-bottom: 1px dashed #eee; padding-bottom: 3px; }
+        .record-key { font-weight: bold; color: #2c3e50; font-size: 13px; margin-bottom: 8px; word-break: break-all; display: block; background: #f1f3f5; padding: 5px 8px; border-radius: 4px; }
+        
+        pre.json-pretty { 
+            background: #f8f9fa; padding: 10px; border-radius: 4px; border: 1px solid #eee; 
+            white-space: pre-wrap; font-family: 'Consolas', monospace; color: #d63384;
+            margin: 0; max-height: 400px; overflow: auto; font-size: 12px; line-height: 1.4;
+        }
+        
+        .audio-ctrl { display: flex; flex-direction: column; gap: 5px; padding: 10px; background: #f9f9f9; border-radius: 5px; }
+        audio { height: 35px; width: 100%; }
+        .download-link { font-size: 12px; color: var(--primary); text-decoration: none; font-weight: bold; }
+
+        #toast {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            background: #333; color: #fff; padding: 12px 25px; border-radius: 30px;
+            font-size: 13px; z-index: 10000; display: none; box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+        }
+
+        @media (max-width: 600px) {
+            body { padding: 10px; }
+            .btn-group { gap: 3px; }
+            button { padding: 8px 10px; font-size: 11px; flex: 1; min-width: 80px; }
+            .store-header { flex-direction: column; align-items: flex-start; gap: 10px; }
+            .btn-group { width: 100%; justify-content: space-between; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="toast"></div>
+
+<div class="container">
+    <div class="header-box">
+        <h2>📊 Quản Lý Dữ Liệu Nội Bộ (IndexedDB)</h2>
+    </div>
+    
+    <div id="log">Sẵn sàng...</div>
+    <div id="results"></div>
+</div>
+
+<script>
+    // Tự động quét khi load trang xong
+    window.addEventListener('DOMContentLoaded', () => {
+        writeLog("Trang đã tải. Bắt đầu tự động quét Database...");
+        deepScan();
+    });
+
+    function showToast(msg, duration = 3000) {
+        const toastEl = document.getElementById('toast');
+        toastEl.innerText = msg;
+        toastEl.style.display = 'block';
+        setTimeout(() => { toastEl.style.display = 'none'; }, duration);
+    }
+
+    function writeLog(msg) {
+        const logEl = document.getElementById('log');
+        const time = new Date().toLocaleTimeString();
+        logEl.innerHTML += `<div>[${time}] > ${msg}</div>`;
+        logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    async function deepScan() {
+        const resultsEl = document.getElementById('results');
+        resultsEl.innerHTML = "";
+        try {
+            const dbs = await indexedDB.databases();
+            const filteredDbs = dbs.filter(d => d.name !== "GAS_Config");
+            if (filteredDbs.length === 0) {
+                writeLog("Không tìm thấy Database nào.");
+                return;
+            }
+            filteredDbs.forEach(dbInfo => renderDB(dbInfo.name));
+            writeLog(`Đã tìm thấy ${filteredDbs.length} Database.`);
+        } catch (e) { writeLog("Lỗi: Trình duyệt không hỗ trợ hoặc lỗi quét danh sách DB."); }
+    }
+
+    function renderDB(dbName) {
+        const resultsEl = document.getElementById('results');
+        const req = indexedDB.open(dbName);
+        req.onsuccess = (e) => {
+            const db = e.target.result;
+            const dbCard = document.createElement('div');
+            dbCard.className = 'db-card';
+            dbCard.innerHTML = `
+                <div style="margin-bottom:15px; display:flex; justify-content:space-between; align-items:center;">
+                    <b>📂 DB: ${dbName}</b>
+                    <button class="btn-clear" onclick="deleteDatabase('${dbName}')">🔥 Xóa Database</button>
+                </div>
+            `;
+
+            Array.from(db.objectStoreNames).forEach(sName => {
+                const safeId = btoa(unescape(encodeURIComponent(dbName + sName))).replace(/[^a-z0-9]/gi, "");
+                const storeDiv = document.createElement('div');
+                storeDiv.className = 'store-item';
+                storeDiv.innerHTML = `
+                    <div class="store-header">
+                        <span>📦 <b>${sName}</b></span>
+                        <div class="btn-group">
+                            <button class="btn-view" onclick="toggleView('${dbName}', '${sName}', '${safeId}')">👁️ View</button>
+                        </div>
+                    </div>
+                    <div class="data-viewer" id="view_${safeId}">
+                        <div id="content_${safeId}"></div>
+                    </div>
+                `;
+                dbCard.appendChild(storeDiv);
+            });
+            resultsEl.appendChild(dbCard);
+            db.close();
+        };
+    }
+
+    function toggleView(dbName, storeName, safeId) {
+        const viewer = document.getElementById(`view_${safeId}`);
+        if (viewer.style.display === "block") {
+            viewer.style.display = "none";
+            return;
+        }
+
+        const contentBox = document.getElementById(`content_${safeId}`);
+        contentBox.innerHTML = "<div style='padding:10px'>Đang tải dữ liệu...</div>";
+        viewer.style.display = "block";
+
+        const req = indexedDB.open(dbName);
+        req.onsuccess = (e) => {
+            const db = e.target.result;
+            const tx = db.transaction(storeName, "readonly");
+            const store = tx.objectStore(storeName);
+            const cursorReq = store.openCursor();
+            
+            contentBox.innerHTML = "";
+            let count = 0;
+
+            cursorReq.onsuccess = (ev) => {
+                const cursor = ev.target.result;
+                if (cursor) {
+                    count++;
+                    const key = cursor.key;
+                    const value = cursor.value;
+                    const recordDiv = document.createElement('div');
+                    recordDiv.className = 'record-card';
+                    
+                    let valueDisplay = "";
+                    if (value instanceof Blob) {
+                        const url = URL.createObjectURL(value);
+                        const isAudio = value.type.includes('audio');
+                        valueDisplay = `
+                            <div class="audio-ctrl">
+                                <span style="font-size:11px; color:#666">Blob [${value.type}] - ${(value.size/1024).toFixed(2)} KB</span>
+                                ${isAudio ? `<audio controls src="${url}"></audio>` : ''}
+                                <a href="${url}" download="${key}" class="download-link">💾 Tải về máy</a>
+                            </div>`;
+                    } else {
+                        let jsonStr = "";
+                        try {
+                            const parsed = (typeof value === 'string') ? JSON.parse(value) : value;
+                            jsonStr = JSON.stringify(parsed, null, 4);
+                        } catch (e) {
+                            jsonStr = String(value);
+                        }
+                        valueDisplay = `<pre class="json-pretty">${jsonStr}</pre>`;
+                    }
+
+                    recordDiv.innerHTML = `
+                        <div class="record-header">
+                            <span>Bản ghi #${count}</span>
+                        </div>
+                        <span class="record-key">🔑 ${key}</span>
+                        <div class="record-value">${valueDisplay}</div>
+                    `;
+                    contentBox.appendChild(recordDiv);
+                    cursor.continue();
+                } else if (count === 0) {
+                    contentBox.innerHTML = "<div style='text-align:center; padding:20px; color:#999'>Trống.</div>";
+                }
+                db.close();
+            };
+        };
+    }
+
+    function deleteDatabase(dbName) {
+        if (!confirm(`CẢNH BÁO NGUY HIỂM: Bạn có chắc chắn muốn XÓA HOÀN TOÀN Database [${dbName}]? \nHành động này không thể hoàn tác.`)) return;
+        
+        writeLog(`Đang tiến hành xóa Database [${dbName}]...`);
+        const req = indexedDB.deleteDatabase(dbName);
+        
+        req.onsuccess = () => {
+            writeLog(`Đã xóa thành công Database [${dbName}].`);
+            showToast(`Đã xóa hoàn toàn DB: ${dbName}`);
+            deepScan();
+        };
+        
+        req.onerror = () => {
+            writeLog(`Lỗi: Không thể xóa Database [${dbName}].`);
+            showToast("Xóa thất bại!");
+        };
+        
+        req.onblocked = () => {
+            writeLog(`Xóa DB [${dbName}] bị hoãn (Blocked) do có kết nối chưa đóng. Hãy thử tải lại trang.`);
+            showToast("Yêu cầu bị chặn!");
+        };
+    }
+</script>
+
+</body>
+</html>

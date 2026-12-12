@@ -269,10 +269,16 @@
             gap: 10px;
         }
         .status-notice.visible { display: flex; }
+        .status-notice.is-info {
+            border-color: #c7d2fe;
+            background: var(--accent-soft);
+            color: var(--accent-hover);
+            cursor: pointer;
+        }
         .btn-notice-close {
             border: none;
             background: transparent;
-            color: var(--danger);
+            color: inherit;
             font-weight: 700;
             font-size: 0.82rem;
             cursor: pointer;
@@ -523,7 +529,7 @@
             cursor: pointer;
         }
 
-        /* Full-Screen Focus Reader while reading (light editorial paper theme, only Thoát on right + formatted text, 100% fit, zero scrollbar) */
+        /* Full-Screen TTS Alarm Reader (modeled after alarm ring.html #ttsLayer, 100% fit, zero scrollbar) */
         body.focus-open {
             overflow: hidden;
         }
@@ -534,8 +540,8 @@
             z-index: 70;
             height: 100dvh;
             overflow: hidden;
-            background: radial-gradient(ellipse 95% 70% at 50% 15%, #ffffff 0%, #f5f7fb 58%, #edf1f7 100%);
-            color: #0f172a;
+            background: radial-gradient(circle at 50% 45%, rgba(139, 92, 246, 0.16) 0%, #060a1b 55%, #020617 100%);
+            color: #ffffff;
             display: none;
             flex-direction: column;
         }
@@ -543,40 +549,108 @@
             display: flex;
         }
 
-        .btn-focus-exit {
+        .focus-hud {
             position: fixed;
             top: 10px;
+            left: 14px;
             right: 44px;
             z-index: 72;
-            min-height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            pointer-events: none;
+        }
+
+        .focus-hud-box {
+            pointer-events: auto;
+            background: rgba(15, 23, 42, 0.9);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 9999px;
             padding: 5px 14px;
-            border-radius: 9px;
-            border: 1px solid #cbd5e1;
-            background: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(10px);
-            color: #334155;
-            font-size: 0.8rem;
-            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+        }
+
+        .focus-hud-badge {
+            background: #ef4444;
+            color: #ffffff;
+            font-weight: 800;
+            font-size: 0.72rem;
+            letter-spacing: 0.03em;
+            padding: 3px 9px;
+            border-radius: 9999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .focus-hud-time {
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: #f87171;
+            white-space: nowrap;
+            flex-shrink: 0;
+        }
+
+        .focus-hud-title {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #e2e8f0;
+            max-width: 240px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .focus-hud-repeat {
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 0.78rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #f59e0b, #d97706);
+            color: #ffffff;
+            padding: 4px 10px;
+            border-radius: 9999px;
+            white-space: nowrap;
+            flex-shrink: 0;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
+        }
+
+        .btn-focus-exit {
+            pointer-events: auto;
+            flex-shrink: 0;
+            min-height: 36px;
+            padding: 6px 18px;
+            border-radius: 9999px;
+            border: 2px solid #ffffff;
+            background: #ef4444;
+            color: #ffffff;
+            font-size: 0.85rem;
+            font-weight: 800;
             cursor: pointer;
             white-space: nowrap;
             display: inline-flex;
             align-items: center;
             gap: 6px;
-            box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05);
-            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.55);
+            transition: background-color 0.15s ease, transform 0.15s ease;
         }
         .btn-focus-exit:hover {
-            background: #ffffff;
-            border-color: #94a3b8;
-            color: #0f172a;
-            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+            background: #dc2626;
+            transform: scale(1.02);
         }
 
         .focus-body {
             flex: 1;
             min-height: 0;
             overflow: hidden;
-            padding: 52px 28px 26px;
+            padding: 64px 24px 20px;
             display: flex;
             flex-direction: column;
             justify-content: center;
@@ -585,53 +659,124 @@
 
         .focus-inner {
             width: 100%;
-            max-width: 960px;
-            background: #ffffff;
-            border: none;
-            border-radius: 20px;
-            padding: 30px 40px;
-            box-shadow: 0 14px 42px rgba(15, 23, 42, 0.065), 0 1px 3px rgba(15, 23, 42, 0.03);
+            max-width: 780px;
+            background: rgba(15, 23, 42, 0.95);
+            border: 2px solid #8b5cf6;
+            border-radius: 24px;
+            padding: 26px 32px;
+            text-align: center;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.8), 0 0 50px rgba(139, 92, 246, 0.32);
             display: flex;
             flex-direction: column;
+            align-items: center;
+        }
+
+        .tts-gender-icon {
+            font-size: 2.6rem;
+            line-height: 1;
+            margin-bottom: 6px;
+            flex-shrink: 0;
+        }
+
+        .tts-clock {
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            font-size: 2rem;
+            font-weight: 800;
+            line-height: 1.1;
+            color: #f87171;
+            margin-bottom: 6px;
+            flex-shrink: 0;
+        }
+
+        .tts-title {
+            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: #a78bfa;
+            margin-bottom: 10px;
+            flex-shrink: 0;
         }
 
         .focus-vi {
-            background: #f4f7fb;
-            border: none;
+            width: 100%;
+            background: rgba(139, 92, 246, 0.12);
+            border: 1px solid rgba(167, 139, 250, 0.25);
             border-radius: 10px;
-            padding: 9px 14px;
-            margin-bottom: 16px;
-            font-size: 0.95rem;
+            padding: 8px 14px;
+            margin-bottom: 12px;
+            font-size: 0.92rem;
             font-weight: 500;
-            line-height: 1.5;
-            color: #475569;
+            line-height: 1.45;
+            color: #cbd5e1;
+            text-align: left;
             white-space: pre-wrap;
             word-break: break-word;
             flex-shrink: 0;
         }
 
         .focus-ja {
+            width: 100%;
             font-family: 'Noto Sans JP', 'DM Sans', sans-serif;
-            font-size: 28px;
-            font-weight: 400;
-            letter-spacing: 0.025em;
+            font-size: 24px;
+            font-weight: 600;
+            letter-spacing: 0.02em;
             font-feature-settings: "palt" 1;
-            line-height: 1.65;
-            color: #0f172a;
+            line-height: 1.55;
+            color: #f1f5f9;
+            text-align: left;
             word-break: break-word;
             text-wrap: pretty;
             user-select: text;
+            margin: 4px 0 14px;
         }
 
         .focus-para-gap {
             display: block;
-            height: 0.46em;
+            height: 0.42em;
+        }
+
+        .tts-meta-footer {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin-top: 2px;
+            flex-shrink: 0;
+        }
+
+        .tts-gender-badge {
+            display: inline-flex;
+            align-items: center;
+            font-size: 0.78rem;
+            font-weight: 700;
+            background: #6d28d9;
+            color: #ffffff;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            white-space: nowrap;
+        }
+
+        .tts-countdown-box {
+            display: inline-flex;
+            align-items: center;
+            padding: 5px 14px;
+            border-radius: 9999px;
+            background: rgba(245, 158, 11, 0.16);
+            border: 1px solid rgba(251, 191, 36, 0.45);
+            color: #fde68a;
+            font-size: 0.84rem;
+            font-weight: 700;
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
         }
 
         .focus-reader .ja-stored-highlight {
-            color: #1d4ed8 !important;
-            border-bottom: 1.5px dashed #3b82f6 !important;
-            background: rgba(219, 234, 254, 0.72) !important;
+            color: #7dd3fc !important;
+            border-bottom: 1.5px dashed rgba(125, 211, 252, 0.8) !important;
+            background: rgba(56, 189, 248, 0.14) !important;
             border-radius: 4px;
             padding: 0 3px;
         }
@@ -649,9 +794,13 @@
             .btn-card { min-height: 36px; padding: 4px 9px; }
             .btn-dock { min-height: 40px; min-width: 40px; }
             .btn-dock span.dock-label-hide-sm { display: none; }
-            .btn-focus-exit { top: 8px; right: 42px; min-height: 30px; padding: 4px 11px; }
-            .focus-body { padding: 44px 12px 14px; }
-            .focus-inner { padding: 18px 18px; border-radius: 14px; }
+            .focus-hud { top: 8px; left: 10px; right: 42px; gap: 6px; }
+            .focus-hud-box { padding: 4px 10px; gap: 7px; }
+            .focus-hud-title, .focus-hud-repeat { display: none; }
+            .focus-hud-time { font-size: 0.9rem; }
+            .btn-focus-exit { min-height: 32px; padding: 5px 13px; font-size: 0.78rem; }
+            .focus-body { padding: 54px 10px 12px; }
+            .focus-inner { padding: 16px 16px; border-radius: 18px; }
         }
 
         @media (prefers-reduced-motion: reduce) {
@@ -758,11 +907,19 @@
         </section>
     </main>
 
-    <section id="focusReader" class="focus-reader" aria-label="Chế độ đọc toàn màn hình">
-        <button type="button" class="btn-focus-exit" onclick="exitFocusReader()">
-            <span aria-hidden="true">✕</span>
-            <span>Thoát</span>
-        </button>
+    <section id="focusReader" class="focus-reader" aria-label="Chế độ đọc kiểu báo thức TTS">
+        <div class="focus-hud">
+            <div class="focus-hud-box">
+                <span class="focus-hud-badge">🔊 ĐANG ĐỌC</span>
+                <span id="focusHudTime" class="focus-hud-time">00:00:00</span>
+                <span id="focusHudTitle" class="focus-hud-title">Nikki Kaiwa</span>
+                <span id="focusHudRepeat" class="focus-hud-repeat">⏳ Lượt 1/1</span>
+            </div>
+            <button type="button" class="btn-focus-exit" onclick="exitFocusReader()">
+                <span aria-hidden="true">✕</span>
+                <span>THOÁT</span>
+            </button>
+        </div>
         <div class="focus-body" id="focusBody">
             <div class="focus-inner" id="focusInner"></div>
         </div>
@@ -835,6 +992,9 @@
         let hasAutoStartedOnLoad = false;
         let pendingAutoplayResumeUid = null;
         let autoplayGestureHookAttached = false;
+        let sharedAudioEl = null;
+        let isAudioUnlocked = false;
+        const SILENT_WAV_DATA_URI = "data:audio/wav;base64,UklGRpwAAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YXBCAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
         const playedInShuffleCycle = new Set();
         const playHistory = [];
 
@@ -929,15 +1089,60 @@
             }
         }
 
-        function showNotice(msg) {
+        function showNotice(msg, isInfo = false) {
             const box = document.getElementById('statusNotice');
             const text = document.getElementById('statusNoticeText');
             if (text) text.textContent = msg;
-            if (box) box.classList.add('visible');
+            if (box) {
+                box.classList.toggle('is-info', Boolean(isInfo));
+                box.classList.add('visible');
+            }
         }
         function hideNotice() {
             const box = document.getElementById('statusNotice');
-            if (box) box.classList.remove('visible');
+            if (box) {
+                box.classList.remove('visible');
+                box.classList.remove('is-info');
+            }
+        }
+
+        function getSharedAudioEl() {
+            if (!sharedAudioEl) {
+                const existing = document.getElementById('tts-auto-audio');
+                if (existing) {
+                    sharedAudioEl = existing;
+                } else {
+                    sharedAudioEl = document.createElement('audio');
+                    sharedAudioEl.id = 'tts-auto-audio';
+                    sharedAudioEl.preload = 'auto';
+                    sharedAudioEl.setAttribute('playsinline', '');
+                    sharedAudioEl.style.cssText = 'position:fixed; bottom:-100px; right:10px; z-index:9999; width:300px; height:35px;';
+                    document.body.appendChild(sharedAudioEl);
+                }
+                sharedAudioEl.addEventListener('playing', () => {
+                    isAudioUnlocked = true;
+                });
+            }
+            return sharedAudioEl;
+        }
+
+        function primeSharedAudioSync() {
+            if (isAudioUnlocked) return;
+            try {
+                const audioEl = getSharedAudioEl();
+                if (!audioEl.paused || (audioEl.src && audioEl.src.startsWith('blob:'))) {
+                    isAudioUnlocked = true;
+                    return;
+                }
+                audioEl.src = SILENT_WAV_DATA_URI;
+                audioEl.loop = false;
+                const p = audioEl.play();
+                if (p && typeof p.then === 'function') {
+                    p.then(() => {
+                        isAudioUnlocked = true;
+                    }).catch(() => {});
+                }
+            } catch (_) {}
         }
 
         function normalizeDiariesToTracks(diaries) {
@@ -1194,6 +1399,36 @@
             renderFocusReader();
         }
 
+        let focusClockInterval = null;
+
+        function getFormattedClockNow() {
+            const now = new Date();
+            const h = String(now.getHours()).padStart(2, '0');
+            const m = String(now.getMinutes()).padStart(2, '0');
+            const s = String(now.getSeconds()).padStart(2, '0');
+            return `${h}:${m}:${s}`;
+        }
+
+        function updateFocusClocks() {
+            const timeStr = getFormattedClockNow();
+            const hudClock = document.getElementById('focusHudTime');
+            if (hudClock) hudClock.textContent = timeStr;
+            const ttsClock = document.getElementById('ttsClock');
+            if (ttsClock) ttsClock.textContent = timeStr;
+        }
+
+        function ensureFocusClockRunning(shouldRun) {
+            if (shouldRun) {
+                updateFocusClocks();
+                if (!focusClockInterval) {
+                    focusClockInterval = setInterval(updateFocusClocks, 1000);
+                }
+            } else if (focusClockInterval) {
+                clearInterval(focusClockInterval);
+                focusClockInterval = null;
+            }
+        }
+
         function renderFocusReader() {
             const readerEl = document.getElementById('focusReader');
             const innerEl = document.getElementById('focusInner');
@@ -1207,21 +1442,75 @@
             if (!track) {
                 readerEl.classList.remove('open');
                 document.body.classList.remove('focus-open');
+                ensureFocusClockRunning(false);
                 return;
             }
 
+            const trackIdx = filteredTracks.findIndex(t => t.uid === track.uid);
+            const posLabel = trackIdx >= 0 ? `Bài ${trackIdx + 1}/${filteredTracks.length}` : '';
+
+            const voiceValue = document.getElementById('voiceSelect')?.value || 'ja-JP-KeitaNeural';
+            const rateValue = document.getElementById('rateSelect')?.value || '0.70';
+            const isFemale = voiceValue === 'ja-JP-NanamiNeural';
+            const voiceIcon = isFemale ? '👩' : '👨';
+            const voiceName = isFemale ? `Nữ · Nanami (${rateValue}x)` : `Nam · Keita (${rateValue}x)`;
+            const voiceBg = isFemale ? '#7c3aed' : '#1d4ed8';
+
+            let hudRepeatText = '';
+            let boxRepeatText = '';
+            if (playMode === 'repeat-one') {
+                hudRepeatText = '♾️ Lặp vô hạn';
+                boxRepeatText = posLabel
+                    ? `♾️ Đang lặp vô hạn · ${posLabel}`
+                    : '♾️ Đang lặp vô hạn';
+            } else if (playMode === 'play-all') {
+                const repText = repeatCountPerTrack > 1
+                    ? `Lượt ${currentRepeatStep}/${repeatCountPerTrack}`
+                    : 'Đọc toàn bộ';
+                hudRepeatText = `⏳ ${repText}${posLabel ? ' · ' + posLabel : ''}`;
+                boxRepeatText = repeatCountPerTrack > 1
+                    ? `⏳ Đếm ngược: Lượt ${currentRepeatStep} / ${repeatCountPerTrack}${posLabel ? ' · ' + posLabel : ''}`
+                    : `▶ Đọc toàn bộ${posLabel ? ' · ' + posLabel : ''}`;
+            } else {
+                const repText = repeatCountPerTrack > 1
+                    ? `Lượt ${currentRepeatStep}/${repeatCountPerTrack}`
+                    : 'Đọc 1 bài';
+                hudRepeatText = `⏳ ${repText}`;
+                boxRepeatText = repeatCountPerTrack > 1
+                    ? `⏳ Lượt ${currentRepeatStep} / ${repeatCountPerTrack}${posLabel ? ' · ' + posLabel : ''}`
+                    : `▶ Đọc 1 bài${posLabel ? ' · ' + posLabel : ''}`;
+            }
+
+            const hudTitleEl = document.getElementById('focusHudTitle');
+            const hudRepeatEl = document.getElementById('focusHudRepeat');
+            if (hudTitleEl) {
+                hudTitleEl.textContent = `${track.level}${track.date ? ' · ' + track.date : ''}`;
+            }
+            if (hudRepeatEl) {
+                hudRepeatEl.textContent = hudRepeatText;
+            }
+
+            const titleText = `${track.levelLabel}${track.date ? ' · ' + track.date : ''}`;
             const viHtml = (showDiaryVi && track.prompt)
                 ? `<div class="focus-vi">${escapeHtml(track.prompt)}</div>`
                 : '';
 
             innerEl.setAttribute('data-uid', track.uid);
             innerEl.innerHTML = `
+                <div id="ttsGenderIcon" class="tts-gender-icon">${voiceIcon}</div>
+                <div id="ttsClock" class="tts-clock">${getFormattedClockNow()}</div>
+                <h2 id="ttsTitle" class="tts-title">${escapeHtml(titleText)}</h2>
                 ${viHtml}
                 <div class="focus-ja" data-raw="${escapeHtml(track.text)}">${formatFocusJapaneseHtml(track.text)}</div>
+                <div class="tts-meta-footer">
+                    <div id="ttsGenderBadge" class="tts-gender-badge" style="background: ${voiceBg};">${escapeHtml(voiceName)}</div>
+                    <div id="ttsRepeatStatus" class="tts-countdown-box">${escapeHtml(boxRepeatText)}</div>
+                </div>
             `;
 
             readerEl.classList.add('open');
             document.body.classList.add('focus-open');
+            ensureFocusClockRunning(true);
 
             if (window.JapaneseLookup && typeof window.JapaneseLookup.applyHighlight === 'function') {
                 window.JapaneseLookup.applyHighlight(innerEl);
@@ -1232,22 +1521,55 @@
         }
 
         function applyFocusFontStyles(innerEl, jaEl, viEl, fontSizePx, isMobile) {
-            const lh = fontSizePx >= 30 ? 1.62 : (fontSizePx >= 22 ? 1.52 : (fontSizePx >= 15 ? 1.42 : 1.3));
+            const lh = fontSizePx >= 28 ? 1.56 : (fontSizePx >= 20 ? 1.48 : (fontSizePx >= 14 ? 1.38 : 1.28));
             jaEl.style.fontSize = `${fontSizePx}px`;
             jaEl.style.lineHeight = String(lh);
 
+            const isCompact = fontSizePx < 15;
+            const isTight = fontSizePx < 12;
+
             if (isMobile) {
-                innerEl.style.padding = fontSizePx < 15 ? '12px 13px' : '18px 18px';
+                innerEl.style.padding = isTight ? '10px 12px' : (isCompact ? '13px 15px' : '18px 20px');
             } else {
-                innerEl.style.padding = fontSizePx < 16 ? '16px 22px' : '28px 38px';
+                innerEl.style.padding = isTight ? '12px 18px' : (isCompact ? '16px 24px' : '24px 32px');
+            }
+
+            const iconEl = innerEl.querySelector('#ttsGenderIcon');
+            const clockEl = innerEl.querySelector('#ttsClock');
+            const titleEl = innerEl.querySelector('#ttsTitle');
+            const badgeEl = innerEl.querySelector('#ttsGenderBadge');
+            const repeatEl = innerEl.querySelector('#ttsRepeatStatus');
+
+            if (iconEl) {
+                iconEl.style.fontSize = isTight ? '1.25rem' : (isCompact ? '1.65rem' : (isMobile ? '2rem' : '2.5rem'));
+                iconEl.style.marginBottom = isTight ? '2px' : (isCompact ? '4px' : '6px');
+            }
+            if (clockEl) {
+                clockEl.style.fontSize = isTight ? '1.05rem' : (isCompact ? '1.35rem' : (isMobile ? '1.55rem' : '1.9rem'));
+                clockEl.style.marginBottom = isTight ? '2px' : (isCompact ? '4px' : '6px');
+            }
+            if (titleEl) {
+                titleEl.style.fontSize = isTight ? '0.82rem' : (isCompact ? '0.92rem' : '1.06rem');
+                titleEl.style.marginBottom = isTight ? '4px' : (isCompact ? '6px' : '8px');
+            }
+
+            jaEl.style.margin = isTight ? '2px 0 8px' : (isCompact ? '4px 0 10px' : '4px 0 14px');
+
+            if (badgeEl) {
+                badgeEl.style.fontSize = isTight ? '0.68rem' : '0.76rem';
+                badgeEl.style.padding = isTight ? '3px 9px' : '4px 12px';
+            }
+            if (repeatEl) {
+                repeatEl.style.fontSize = isTight ? '0.72rem' : '0.82rem';
+                repeatEl.style.padding = isTight ? '3px 10px' : '5px 14px';
             }
 
             if (viEl) {
-                const viPx = Math.max(10, Math.min(17, fontSizePx * 0.6));
+                const viPx = Math.max(10, Math.min(16, fontSizePx * 0.62));
                 viEl.style.fontSize = `${viPx}px`;
-                viEl.style.lineHeight = fontSizePx < 16 ? '1.35' : '1.45';
-                viEl.style.padding = fontSizePx < 16 ? '6px 10px' : '8px 14px';
-                viEl.style.marginBottom = fontSizePx < 16 ? '8px' : '14px';
+                viEl.style.lineHeight = fontSizePx < 16 ? '1.32' : '1.45';
+                viEl.style.padding = fontSizePx < 16 ? '5px 9px' : '8px 13px';
+                viEl.style.marginBottom = fontSizePx < 16 ? '6px' : '10px';
             }
         }
 
@@ -1264,11 +1586,11 @@
 
             const bodyStyle = window.getComputedStyle(bodyEl);
             const padV = (parseFloat(bodyStyle.paddingTop) || 0) + (parseFloat(bodyStyle.paddingBottom) || 0);
-            const availH = Math.max(60, bodyEl.clientHeight - padV);
+            const availH = Math.max(80, bodyEl.clientHeight - padV);
             const availW = innerEl.clientWidth || bodyEl.clientWidth;
 
             let lo = 8;
-            let hi = isMobile ? 38 : 50;
+            let hi = isMobile ? 32 : 42;
             let best = lo;
 
             for (let i = 0; i < 16; i++) {
@@ -1320,15 +1642,20 @@
         function detachAutoplayGestureHook() {
             if (!autoplayGestureHookAttached) return;
             autoplayGestureHookAttached = false;
+            document.removeEventListener('touchstart', onFirstUserGestureForAutoplay, false);
             document.removeEventListener('click', onFirstUserGestureForAutoplay, false);
             document.removeEventListener('keydown', onFirstUserGestureForAutoplay, false);
         }
 
         function onFirstUserGestureForAutoplay(e) {
+            primeSharedAudioSync();
             if (e && e.type === 'keydown' && e.key === 'Escape') {
                 pendingAutoplayResumeUid = null;
                 detachAutoplayGestureHook();
                 hideNotice();
+                return;
+            }
+            if (e && e.type === 'touchstart' && e.target && e.target.closest && e.target.closest('button, a, select, input, label, .essay-card')) {
                 return;
             }
             if (e && e.target && e.target.closest && e.target.closest('.btn-notice-close')) {
@@ -1354,6 +1681,7 @@
             pendingAutoplayResumeUid = uid;
             if (autoplayGestureHookAttached) return;
             autoplayGestureHookAttached = true;
+            document.addEventListener('touchstart', onFirstUserGestureForAutoplay, { passive: true });
             document.addEventListener('click', onFirstUserGestureForAutoplay, false);
             document.addEventListener('keydown', onFirstUserGestureForAutoplay, false);
         }
@@ -1374,7 +1702,7 @@
         }
 
         function syncLiveAudioLoopFlag() {
-            const audioEl = document.getElementById('tts-auto-audio');
+            const audioEl = sharedAudioEl || document.getElementById('tts-auto-audio');
             if (audioEl && isPlaying) {
                 audioEl.loop = (playMode === 'repeat-one');
             }
@@ -1427,6 +1755,10 @@
             hideNotice();
             const mySession = ++playbackSessionId;
 
+            if (!isAutoStart) {
+                primeSharedAudioSync();
+            }
+
             if (typeof window.stopSpeak === 'function') {
                 window.stopSpeak();
             }
@@ -1459,17 +1791,19 @@
                     throw new Error('TTSClient chưa sẵn sàng.');
                 }
 
+                const audioEl = getSharedAudioEl();
+
                 await window.speakCommon({
                     text: target.text,
                     voice: voiceValue,
                     rate: rateValue,
                     filename: `Nikki_Kaiwa_${target.diaryId}_${target.level}`,
-                    loop: shouldLoop
+                    loop: shouldLoop,
+                    audioControl: audioEl
                 });
 
                 if (mySession !== playbackSessionId) return;
 
-                const audioEl = document.getElementById('tts-auto-audio');
                 const wasAutoplayBlocked = Boolean(
                     audioEl && audioEl.paused && !audioEl.ended && audioEl.currentTime === 0
                 );
@@ -1479,7 +1813,7 @@
                     currentRepeatStep = 1;
                     if (isAutoStart) {
                         attachAutoplayGestureHook(uid);
-                        showNotice('Trình duyệt đang chặn tự động phát âm thanh. Chạm vào trang hoặc nhấn Phát để bắt đầu.');
+                        showNotice('Trình duyệt đang chặn tự phát khi mới mở trang. Chạm vào bất kỳ chỗ nào để phát ngay.', true);
                     } else {
                         showNotice('Không thể phát âm thanh. Vui lòng nhấn Phát lại.');
                     }
@@ -1487,6 +1821,7 @@
                     return;
                 }
 
+                isAudioUnlocked = true;
                 consecutiveErrors = 0;
 
                 if (playMode === 'repeat-one') {
@@ -1783,6 +2118,10 @@
         }
 
         async function initKaiwaPage() {
+            getSharedAudioEl();
+            document.addEventListener('touchstart', primeSharedAudioSync, { once: true, passive: true });
+            document.addEventListener('click', primeSharedAudioSync, { once: true });
+            document.addEventListener('keydown', primeSharedAudioSync, { once: true });
             loadVoiceSettings();
             initWordHighlightFromDB();
             syncControlsUI();

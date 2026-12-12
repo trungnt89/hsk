@@ -789,6 +789,58 @@
             white-space: nowrap;
         }
 
+        .tts-time-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 10px;
+            border-radius: 9999px;
+            background: rgba(30, 41, 59, 0.88);
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            color: #cbd5e1;
+            font-size: 0.74rem;
+            font-weight: 700;
+            font-family: 'IBM Plex Mono', monospace;
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .tts-progress-track {
+            width: 100%;
+            height: 3px;
+            border-radius: 9999px;
+            background: rgba(139, 92, 246, 0.22);
+            overflow: hidden;
+            margin-top: 4px;
+            flex-shrink: 0;
+        }
+
+        .tts-progress-fill {
+            height: 100%;
+            width: 0%;
+            border-radius: 9999px;
+            background: linear-gradient(90deg, #8b5cf6, #fbbf24);
+            transition: width 0.08s linear;
+        }
+
+        .tts-seg {
+            border-radius: 4px;
+            transition: color 0.14s ease, background-color 0.14s ease;
+        }
+
+        .tts-seg.is-read {
+            color: #94a3b8;
+        }
+
+        .tts-seg.is-active {
+            color: #ffffff;
+            background: rgba(245, 158, 11, 0.26);
+            box-shadow: inset 0 -3px 0 #fbbf24;
+        }
+
+        .tts-seg.is-unread {
+            color: #f1f5f9;
+        }
+
         .focus-reader .ja-stored-highlight {
             color: #7dd3fc !important;
             border-bottom: 1.5px dashed rgba(125, 211, 252, 0.8) !important;
@@ -1039,14 +1091,331 @@
             if (!cachedHighlightRegex) return safe;
             return safe.replace(cachedHighlightRegex, '<span class="ja-stored-highlight">$1</span>');
         }
-        function formatFocusJapaneseHtml(rawText) {
+
+        let activeTrackSegments = [];
+        let activeTrackTimings = null;
+        let activeTimingsSourceKey = '';
+        let lastRenderedSegUid = '';
+        let lastRenderedActiveSegIdx = -1;
+        let readingSyncTimer = null;
+        let sharedAudioCtx = null;
+        const audioTimingsCache = new Map();
+
+        function splitJapaneseParagraphToSegments(line) {
+            const parts = [];
+            const re = /[^。！？!?、,：；\n]+[。！？!?、,：；]*[」』）】\)"']*/g;
+            let lastIdx = 0;
+            let match;
+            while ((match = re.exec(line)) !== null) {
+                if (match.index > lastIdx) {
+                    const gap = line.slice(lastIdx, match.index);
+                    if (parts.length > 0) {
+                        parts[parts.length - 1] += gap;
+                    } else {
+                        parts.push(gap);
+                    }
+                }
+                parts.push(match[0]);
+                lastIdx = re.lastIndex;
+            }
+            if (lastIdx < line.length) {
+                const tail = line.slice(lastIdx);
+                if (parts.length > 0) parts[parts.length - 1] += tail;
+                else parts.push(tail);
+            }
+            return parts.filter(Boolean);
+        }
+
+        function calcJapaneseSegmentWeight(segText) {
+            let weight = 0;
+            for (const ch of segText) {
+                if (/[\u4e00-\u9faf\u3400-\u4dbf]/.test(ch)) weight += 1.85;
+                else if (/[ゃゅょっぁぃぅぇぉャュョッァィゥェォ]/.test(ch)) weight += 0.45;
+                else if (ch === 'ー') weight += 0.9;
+                else if (/[\u3041-\u309f\u30a1-\u30ff]/.test(ch)) weight += 1.0;
+                else if (/[、,：；]/.test(ch)) weight += 2.2;
+                else if (/[。！？!?]/.test(ch)) weight += 4.5;
+                else if (/[A-Za-z0-9]/.test(ch)) weight += 1.2;
+                else if (/\s/.test(ch)) weight += 0.25;
+                else weight += 0.5;
+            }
+            const cleanTail = segText.replace(/[」』）】\)"'\s]+$/g, '');
+            const isSentenceEnd = /[。！？!?]$/.test(cleanTail);
+            return { weight: Math.max(1, weight), isSentenceEnd };
+        }
+
+        function buildReadingSegments(rawText) {
             const lines = String(rawText ?? '')
                 .replace(/\r\n/g, '\n')
                 .split(/\n+/)
                 .map(line => line.trim())
                 .filter(Boolean);
-            if (lines.length === 0) return '';
-            return lines.map(line => formatJapaneseHtml(line)).join('<span class="focus-para-gap" aria-hidden="true"></span>');
+            const segments = [];
+            lines.forEach((line, paraIdx) => {
+                const segs = splitJapaneseParagraphToSegments(line);
+                segs.forEach((text) => {
+                    const meta = calcJapaneseSegmentWeight(text);
+                    segments.push({
+                        idx: segments.length,
+                        paraIdx,
+                        text,
+                        weight: meta.weight,
+                        isSentenceEnd: meta.isSentenceEnd
+                    });
+                });
+            });
+            return segments;
+        }
+
+        function buildLinearTimings(segments, duration) {
+            if (!segments || segments.length === 0 || !Number.isFinite(duration) || duration <= 0) return [];
+            const totalWeight = segments.reduce((sum, s) => sum + s.weight, 0) || 1;
+            const timings = [];
+            let acc = 0;
+            for (let i = 0; i < segments.length; i++) {
+                const start = (acc / totalWeight) * duration;
+                acc += segments[i].weight;
+                const end = (i === segments.length - 1) ? duration : (acc / totalWeight) * duration;
+                timings.push({ start, end });
+            }
+            return timings;
+        }
+
+        async function analyzeAudioPauseTimings(audioSrc, uid, segments) {
+            if (!audioSrc || audioSrc === SILENT_WAV_DATA_URI || audioSrc.startsWith('data:')) return null;
+            if (!segments || segments.length <= 1) return null;
+
+            const cacheKey = `${uid}|${audioSrc}`;
+            if (audioTimingsCache.has(cacheKey)) {
+                return audioTimingsCache.get(cacheKey);
+            }
+
+            try {
+                const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                if (!AudioCtx) return null;
+                if (!sharedAudioCtx) {
+                    sharedAudioCtx = new AudioCtx();
+                }
+
+                const resp = await fetch(audioSrc);
+                const arrayBuf = await resp.arrayBuffer();
+                const audioBuf = await sharedAudioCtx.decodeAudioData(arrayBuf);
+                const duration = audioBuf.duration;
+                if (!Number.isFinite(duration) || duration <= 0.1) return null;
+
+                const channel = audioBuf.getChannelData(0);
+                const sampleRate = audioBuf.sampleRate;
+                const frameSec = 0.02;
+                const frameLen = Math.max(1, Math.floor(sampleRate * frameSec));
+                const frameCount = Math.floor(channel.length / frameLen);
+                if (frameCount < 10) return buildLinearTimings(segments, duration);
+
+                const rmsList = new Float32Array(frameCount);
+                const activeRms = [];
+                for (let f = 0; f < frameCount; f++) {
+                    const offset = f * frameLen;
+                    let sumSq = 0;
+                    for (let j = 0; j < frameLen; j++) {
+                        const v = channel[offset + j];
+                        sumSq += v * v;
+                    }
+                    const rms = Math.sqrt(sumSq / frameLen);
+                    rmsList[f] = rms;
+                    if (rms > 0.004) activeRms.push(rms);
+                }
+
+                if (activeRms.length === 0) return buildLinearTimings(segments, duration);
+                activeRms.sort((a, b) => a - b);
+                const medianRms = activeRms[Math.floor(activeRms.length * 0.5)] || 0.04;
+                const silenceThresh = Math.max(0.0045, medianRms * 0.14);
+
+                let firstSpeechFrame = 0;
+                while (firstSpeechFrame < frameCount && rmsList[firstSpeechFrame] <= silenceThresh) {
+                    firstSpeechFrame++;
+                }
+                let lastSpeechFrame = frameCount - 1;
+                while (lastSpeechFrame > firstSpeechFrame && rmsList[lastSpeechFrame] <= silenceThresh) {
+                    lastSpeechFrame--;
+                }
+
+                const speechStart = Math.max(0, firstSpeechFrame * frameSec - 0.04);
+                const speechEnd = Math.min(duration, (lastSpeechFrame + 1) * frameSec + 0.05);
+                const speechSpan = Math.max(0.2, speechEnd - speechStart);
+
+                const pauses = [];
+                let runStart = -1;
+                for (let f = firstSpeechFrame; f <= lastSpeechFrame; f++) {
+                    if (rmsList[f] <= silenceThresh) {
+                        if (runStart === -1) runStart = f;
+                    } else if (runStart !== -1) {
+                        const runLen = f - runStart;
+                        if (runLen >= 4) {
+                            const startT = runStart * frameSec;
+                            const endT = f * frameSec;
+                            pauses.push({ mid: (startT + endT) * 0.5, dur: endT - startT });
+                        }
+                        runStart = -1;
+                    }
+                }
+
+                const totalWeight = segments.reduce((sum, s) => sum + s.weight, 0) || 1;
+                const boundaries = [0];
+                let cumWeight = 0;
+                const windowSec = Math.max(1.2, speechSpan * 0.16);
+
+                for (let k = 0; k < segments.length - 1; k++) {
+                    cumWeight += segments[k].weight;
+                    const expected = speechStart + (cumWeight / totalWeight) * speechSpan;
+                    const prevB = boundaries[boundaries.length - 1];
+                    const minAllowed = prevB + 0.16;
+                    const maxAllowed = speechEnd - 0.16 * (segments.length - 1 - k);
+
+                    let bestMid = Math.min(maxAllowed, Math.max(minAllowed, expected));
+                    let bestScore = -Infinity;
+                    const sentenceMult = segments[k].isSentenceEnd ? 2.6 : 1.25;
+
+                    for (const p of pauses) {
+                        if (p.mid < minAllowed || p.mid > maxAllowed) continue;
+                        const dist = Math.abs(p.mid - expected);
+                        if (dist > windowSec) continue;
+                        const score = p.dur * sentenceMult - dist * 0.65;
+                        if (score > bestScore) {
+                            bestScore = score;
+                            bestMid = p.mid;
+                        }
+                    }
+                    boundaries.push(bestMid);
+                }
+                boundaries.push(duration);
+
+                const timings = [];
+                for (let i = 0; i < segments.length; i++) {
+                    timings.push({ start: boundaries[i], end: boundaries[i + 1] });
+                }
+
+                if (audioTimingsCache.size > 30) {
+                    const firstKey = audioTimingsCache.keys().next().value;
+                    audioTimingsCache.delete(firstKey);
+                }
+                audioTimingsCache.set(cacheKey, timings);
+                return timings;
+            } catch (err) {
+                console.warn('[Kaiwa Audio Align Fallback]', err);
+                return null;
+            }
+        }
+
+        function formatMmSs(seconds) {
+            if (!Number.isFinite(seconds) || seconds < 0) return '0:00';
+            const total = Math.floor(seconds);
+            const m = Math.floor(total / 60);
+            const s = String(total % 60).padStart(2, '0');
+            return `${m}:${s}`;
+        }
+
+        function startReadingSyncTimer() {
+            if (readingSyncTimer) return;
+            readingSyncTimer = setInterval(syncFocusReadingProgress, 80);
+        }
+
+        function stopReadingSyncTimer() {
+            if (readingSyncTimer) {
+                clearInterval(readingSyncTimer);
+                readingSyncTimer = null;
+            }
+        }
+
+        function ensureActiveAudioTimings() {
+            const audioEl = sharedAudioEl || document.getElementById('tts-auto-audio');
+            if (!audioEl || !isPlaying || !playingUid || !activeTrackSegments.length) return;
+            const src = audioEl.src || '';
+            if (!src || src === SILENT_WAV_DATA_URI || src.startsWith('data:')) return;
+            const sourceKey = `${playingUid}|${src}`;
+            if (activeTimingsSourceKey === sourceKey) return;
+            activeTimingsSourceKey = sourceKey;
+
+            const targetUid = playingUid;
+            const segsSnapshot = activeTrackSegments;
+            analyzeAudioPauseTimings(src, targetUid, segsSnapshot).then((timings) => {
+                if (timings && isPlaying && playingUid === targetUid && activeTimingsSourceKey === sourceKey) {
+                    activeTrackTimings = timings;
+                    lastRenderedActiveSegIdx = -1;
+                    syncFocusReadingProgress();
+                }
+            });
+        }
+
+        function syncFocusReadingProgress() {
+            const readerEl = document.getElementById('focusReader');
+            const innerEl = document.getElementById('focusInner');
+            if (!readerEl || !innerEl || !readerEl.classList.contains('open')) return;
+
+            const audioEl = sharedAudioEl || document.getElementById('tts-auto-audio');
+            if (!audioEl || !isPlaying || !playingUid) return;
+            const src = audioEl.src || '';
+            if (!src || src === SILENT_WAV_DATA_URI || src.startsWith('data:')) return;
+
+            const duration = audioEl.duration;
+            const currentTime = audioEl.currentTime;
+            if (!Number.isFinite(duration) || duration <= 0) return;
+
+            const segCount = activeTrackSegments.length;
+            if (segCount === 0) return;
+
+            const timings = (activeTrackTimings && activeTrackTimings.length === segCount)
+                ? activeTrackTimings
+                : buildLinearTimings(activeTrackSegments, duration);
+
+            let activeIdx = segCount - 1;
+            for (let i = 0; i < timings.length; i++) {
+                if (currentTime < timings[i].end) {
+                    activeIdx = i;
+                    break;
+                }
+            }
+
+            if (lastRenderedSegUid !== playingUid || lastRenderedActiveSegIdx !== activeIdx) {
+                lastRenderedSegUid = playingUid;
+                lastRenderedActiveSegIdx = activeIdx;
+                const segEls = innerEl.querySelectorAll('.focus-ja .tts-seg');
+                segEls.forEach((el, idx) => {
+                    if (idx < activeIdx) {
+                        el.classList.add('is-read');
+                        el.classList.remove('is-active', 'is-unread');
+                    } else if (idx === activeIdx) {
+                        el.classList.add('is-active');
+                        el.classList.remove('is-read', 'is-unread');
+                    } else {
+                        el.classList.add('is-unread');
+                        el.classList.remove('is-read', 'is-active');
+                    }
+                });
+            }
+
+            const pct = Math.max(0, Math.min(100, (currentTime / duration) * 100));
+            const fillEl = document.getElementById('ttsProgressFill');
+            if (fillEl) fillEl.style.width = `${pct.toFixed(1)}%`;
+
+            const timeBadgeEl = document.getElementById('ttsTimeBadge');
+            if (timeBadgeEl) {
+                timeBadgeEl.textContent = `${formatMmSs(currentTime)} / ${formatMmSs(duration)} · Đoạn ${activeIdx + 1}/${segCount}`;
+            }
+        }
+
+        function formatFocusJapaneseHtml(rawText) {
+            const segments = buildReadingSegments(rawText);
+            if (segments.length === 0) return '';
+            const paraGroups = [];
+            segments.forEach((seg) => {
+                if (!paraGroups[seg.paraIdx]) paraGroups[seg.paraIdx] = [];
+                paraGroups[seg.paraIdx].push(
+                    `<span class="tts-seg is-unread" data-seg-idx="${seg.idx}">${formatJapaneseHtml(seg.text)}</span>`
+                );
+            });
+            return paraGroups
+                .filter(Boolean)
+                .map(group => group.join(''))
+                .join('<span class="focus-para-gap" aria-hidden="true"></span>');
         }
         function applyHighlightToDom() {
             if (cachedHighlightRegex) {
@@ -1068,6 +1437,8 @@
                     fitFocusContent();
                 }
             }
+            lastRenderedActiveSegIdx = -1;
+            syncFocusReadingProgress();
         }
         function initWordHighlightFromDB() {
             window.addEventListener('japaneseWordsLoaded', (e) => {
@@ -1138,7 +1509,20 @@
                 }
                 sharedAudioEl.addEventListener('playing', () => {
                     isAudioUnlocked = true;
+                    ensureActiveAudioTimings();
+                    startReadingSyncTimer();
+                    syncFocusReadingProgress();
                 });
+                sharedAudioEl.addEventListener('loadedmetadata', () => {
+                    ensureActiveAudioTimings();
+                    syncFocusReadingProgress();
+                });
+                sharedAudioEl.addEventListener('timeupdate', syncFocusReadingProgress);
+                sharedAudioEl.addEventListener('pause', () => {
+                    stopReadingSyncTimer();
+                    syncFocusReadingProgress();
+                });
+                sharedAudioEl.addEventListener('ended', stopReadingSyncTimer);
             }
             return sharedAudioEl;
         }
@@ -1512,6 +1896,8 @@
                 ? `<div class="focus-vi">${escapeHtml(track.prompt)}</div>`
                 : '';
 
+            const segTotal = activeTrackSegments.length || buildReadingSegments(track.text).length;
+
             innerEl.setAttribute('data-uid', track.uid);
             innerEl.innerHTML = `
                 <div class="tts-card-top">
@@ -1521,10 +1907,12 @@
                     </div>
                     <div id="ttsClock" class="tts-clock">${getFormattedClockNow()}</div>
                 </div>
+                <div class="tts-progress-track" aria-hidden="true"><div id="ttsProgressFill" class="tts-progress-fill"></div></div>
                 ${viHtml}
                 <div class="focus-ja" data-raw="${escapeHtml(track.text)}">${formatFocusJapaneseHtml(track.text)}</div>
                 <div class="tts-meta-footer">
                     <div id="ttsGenderBadge" class="tts-gender-badge" style="background: ${voiceBg};">${escapeHtml(voiceName)}</div>
+                    <div id="ttsTimeBadge" class="tts-time-badge">0:00 / --:-- · Đoạn 1/${Math.max(1, segTotal)}</div>
                     <div id="ttsRepeatStatus" class="tts-countdown-box">${escapeHtml(boxRepeatText)}</div>
                 </div>
             `;
@@ -1537,6 +1925,8 @@
                 window.JapaneseLookup.applyHighlight(innerEl);
             }
 
+            lastRenderedActiveSegIdx = -1;
+            syncFocusReadingProgress();
             fitFocusContent();
             requestAnimationFrame(fitFocusContent);
         }
@@ -1561,6 +1951,7 @@
             const titleEl = innerEl.querySelector('#ttsTitle');
             const footerEl = innerEl.querySelector('.tts-meta-footer');
             const badgeEl = innerEl.querySelector('#ttsGenderBadge');
+            const timeBadgeEl = innerEl.querySelector('#ttsTimeBadge');
             const repeatEl = innerEl.querySelector('#ttsRepeatStatus');
 
             if (topEl) {
@@ -1584,6 +1975,10 @@
             if (badgeEl) {
                 badgeEl.style.fontSize = isTight ? '0.68rem' : '0.74rem';
                 badgeEl.style.padding = isTight ? '2px 8px' : '3px 10px';
+            }
+            if (timeBadgeEl) {
+                timeBadgeEl.style.fontSize = isTight ? '0.68rem' : '0.74rem';
+                timeBadgeEl.style.padding = isTight ? '2px 8px' : '3px 10px';
             }
             if (repeatEl) {
                 repeatEl.style.fontSize = isTight ? '0.7rem' : '0.78rem';
@@ -1716,6 +2111,12 @@
             playbackSessionId++;
             pendingAutoplayResumeUid = null;
             detachAutoplayGestureHook();
+            stopReadingSyncTimer();
+            activeTrackSegments = [];
+            activeTrackTimings = null;
+            activeTimingsSourceKey = '';
+            lastRenderedSegUid = '';
+            lastRenderedActiveSegIdx = -1;
             isPlaying = false;
             playingUid = null;
             currentRepeatStep = 1;
@@ -1797,6 +2198,11 @@
             playingUid = uid;
             currentRepeatStep = attemptNum;
             isPlaying = true;
+            activeTrackSegments = buildReadingSegments(target.text);
+            activeTrackTimings = null;
+            activeTimingsSourceKey = '';
+            lastRenderedSegUid = '';
+            lastRenderedActiveSegIdx = -1;
             playedInShuffleCycle.add(uid);
             if (pushHistory && playHistory[playHistory.length - 1] !== uid) {
                 playHistory.push(uid);

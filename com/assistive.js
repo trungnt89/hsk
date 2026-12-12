@@ -16,6 +16,7 @@
             title: 'Quản Lý Cá Nhân',
             items: [
                 { icon: '🤖', label: 'Nhật ký & AI', href: 'nikki/index.html' },
+                { icon: '🗣️', label: 'Kaiwa', href: 'nikki/kaiwa.html' },
                 { icon: '📊', label: 'Monitoring', href: 'task/index.html' },
                 { icon: '🍅', label: 'Pomodoro', href: 'pomodoro/index.html' }
             ]
@@ -23,8 +24,6 @@
         {
             title: 'Hệ thống',
             items: [
-                { icon: '💬', label: 'SMS', href: 'sms/index.html' },
-                { icon: '⏱', label: 'Sched.', href: 'notify/index.html' },
                 { icon: '🗄️', label: 'DB', href: 'db/index.html' },
                 { icon: '📋', label: 'Log', href: 'log/index.html' },
                 { icon: '✨', label: 'AI', href: 'ai/index.html' }

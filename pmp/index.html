@@ -1386,6 +1386,7 @@
         #ai-result-modal .ai-modal-body {
             padding: 10px 14px 12px;
             overflow-y: auto;
+            overflow-anchor: none;
             font-size: 13px;
             line-height: 1.52;
             color: var(--text-main);
@@ -5807,6 +5808,15 @@ function openAiSettingsModal(onSaved) {
     }
 }
 
+function scrollAiResultBodyToTop(bodyEl) {
+    const el = bodyEl || document.getElementById('ai-result-body');
+    if (!el) return;
+    el.scrollTop = 0;
+    requestAnimationFrame(() => {
+        el.scrollTop = 0;
+    });
+}
+
 function closeAiResultModal() {
     const modal = document.getElementById('ai-result-modal');
     if (!modal) return;
@@ -5818,6 +5828,7 @@ function closeAiResultModal() {
         clearInterval(aiModalElapsedTimer);
         aiModalElapsedTimer = null;
     }
+    scrollAiResultBodyToTop();
     modal.classList.remove('open');
     modal.setAttribute('aria-hidden', 'true');
 }
@@ -5842,6 +5853,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
     titleEl.textContent = `Phân tích AI — ID:${q.id}`;
     modal.classList.add('open');
     modal.setAttribute('aria-hidden', 'false');
+    scrollAiResultBodyToTop(bodyEl);
 
     const savedAi = formatAiForSheet(p.ai || '');
     if (!forceRefresh && savedAi) {
@@ -5853,6 +5865,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
             : 'Đã lưu trên Google Sheet · Nhấn Phân tích lại để tạo mới';
         bodyEl.innerHTML = '';
         bodyEl.appendChild(buildSafeAiDom(savedAi));
+        scrollAiResultBodyToTop(bodyEl);
         return;
     }
 
@@ -5863,6 +5876,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
         metaEl.textContent = `${cached.ai === 'gemini' ? 'Gemini' : 'DeepSeek'} · ${cached.model || ''} · ${cached.durationSec}s`;
         bodyEl.innerHTML = '';
         bodyEl.appendChild(buildSafeAiDom(cached.result));
+        scrollAiResultBodyToTop(bodyEl);
         return;
     }
 
@@ -5875,6 +5889,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
     bodyEl.innerHTML = ['90%', '100%', '76%', '88%', '60%']
         .map(w => `<div class="ai-skel-line" style="width:${w}"></div>`)
         .join('');
+    scrollAiResultBodyToTop(bodyEl);
 
     const labelAi = settings.ai === 'gemini' ? 'Gemini' : 'DeepSeek';
     const startedAt = performance.now();
@@ -5918,6 +5933,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
         metaEl.textContent = storedAi ? `${baseMeta} · Đang lưu Sheet...` : baseMeta;
         bodyEl.innerHTML = '';
         bodyEl.appendChild(buildSafeAiDom(resultText));
+        scrollAiResultBodyToTop(bodyEl);
 
         if (storedAi) {
             if (!state.progress[progressKey]) state.progress[progressKey] = {};
@@ -5956,6 +5972,7 @@ async function openAiAnalyze(qid, forceRefresh = false) {
         errBox.className = 'ai-err-box';
         errBox.textContent = err.message || 'Không thể kết nối tới API AI.';
         bodyEl.appendChild(errBox);
+        scrollAiResultBodyToTop(bodyEl);
     } finally {
         if (aiModalElapsedTimer) {
             clearInterval(aiModalElapsedTimer);

@@ -125,6 +125,21 @@
             flex-shrink: 0;
             transition: background 0.15s ease, color 0.15s ease;
         }
+        .nav-row-right {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+        .nav-row.search-expanded .brand,
+        .nav-row.search-expanded .vocab-nav-btn {
+            display: none;
+        }
+        .nav-row.search-expanded .nav-row-right {
+            flex: 1 1 100%;
+            width: 100%;
+            min-width: 0;
+        }
         .vocab-nav-btn:hover {
             background: rgba(255, 255, 255, 0.22);
             color: #FFFFFF;
@@ -177,27 +192,79 @@
             align-items: center;
             gap: 6px;
             flex-wrap: nowrap;
-            flex-shrink: 0;
+            min-width: 0;
+            flex: 1 1 auto;
+            overflow: hidden;
         }
         .search-box {
-            flex: 1 1 110px;
-            min-width: 72px;
-            height: 32px;
-            border: 1px solid rgba(255, 255, 255, 0.18);
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 8px;
-            padding: 0 6px 0 9px;
+            flex: 0 0 28px;
+            width: 28px;
+            min-width: 28px;
+            height: 26px;
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            background: rgba(255, 255, 255, 0.12);
+            border-radius: 7px;
+            padding: 0;
             display: flex;
             align-items: center;
-            gap: 5px;
+            justify-content: center;
+            gap: 0;
             box-sizing: border-box;
-            transition: border-color 0.15s ease, background 0.15s ease;
+            overflow: hidden;
+            cursor: pointer;
+            transition: flex-basis 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.15s ease, background 0.15s ease;
         }
-        .search-box:focus-within {
+        .search-box:hover {
+            background: rgba(255, 255, 255, 0.22);
+            border-color: rgba(255, 255, 255, 0.35);
+        }
+        .search-box.expanded {
+            flex: 1 1 100%;
+            width: 100%;
+            height: 28px;
+            padding: 0 5px 0 8px;
+            justify-content: flex-start;
+            gap: 6px;
             background: rgba(255, 255, 255, 0.16);
+            border-color: rgba(251, 146, 60, 0.78);
+            cursor: text;
+        }
+        .search-box.expanded:focus-within {
+            background: rgba(255, 255, 255, 0.2);
             border-color: #FB923C;
         }
+        .search-toggle-btn {
+            flex: 0 0 26px;
+            width: 26px;
+            height: 24px;
+            border: none;
+            background: transparent;
+            color: rgba(226, 232, 240, 0.94);
+            padding: 0;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            outline: none;
+        }
+        .search-box.expanded .search-toggle-btn {
+            flex: 0 0 18px;
+            width: 18px;
+            height: 18px;
+            color: #FDBA74;
+        }
+        .search-toggle-btn svg {
+            width: 14px;
+            height: 14px;
+            stroke: currentColor;
+            fill: none;
+            stroke-width: 2.3;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            pointer-events: none;
+        }
         .search {
+            display: none;
             flex: 1 1 0;
             width: 0;
             min-width: 0;
@@ -210,18 +277,28 @@
             font-size: 12.5px;
             outline: none;
         }
+        .search::-webkit-search-cancel-button,
+        .search::-webkit-search-decoration {
+            -webkit-appearance: none;
+            display: none;
+        }
+        .search-box.expanded .search {
+            display: block;
+        }
         .search::placeholder {
             color: rgba(226, 232, 240, 0.65);
         }
         .search-count {
+            display: inline-flex;
+            align-items: center;
             flex-shrink: 0;
             font-size: 10.5px;
             font-weight: 800;
             font-variant-numeric: tabular-nums;
-            padding: 2px 6px;
+            padding: 1.5px 6px;
             border-radius: 6px;
             background: rgba(255, 255, 255, 0.14);
-            color: rgba(226, 232, 240, 0.9);
+            color: rgba(226, 232, 240, 0.92);
             white-space: nowrap;
             line-height: 1.2;
         }
@@ -234,6 +311,31 @@
             background: rgba(239, 68, 68, 0.28);
             color: #FECACA;
             border: 1px solid rgba(248, 113, 113, 0.45);
+        }
+        .search-close-btn {
+            display: none;
+            flex: 0 0 20px;
+            width: 20px;
+            height: 20px;
+            border: none;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.12);
+            color: rgba(226, 232, 240, 0.9);
+            font-size: 10.5px;
+            font-weight: 800;
+            line-height: 1;
+            padding: 0;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .search-close-btn:hover {
+            background: rgba(255, 255, 255, 0.24);
+            color: #FFFFFF;
+        }
+        .search-box.expanded .search-close-btn {
+            display: inline-flex;
         }
         .hdr-action-btn {
             height: 32px;
@@ -297,17 +399,17 @@
         }
         .wrong-filter-btn {
             display: inline-flex;
-            height: 20px;
+            height: 32px;
             align-items: center;
             justify-content: center;
             gap: 4px;
-            padding: 0 8px;
-            border-radius: 99px;
+            padding: 0 10px;
+            border-radius: 8px;
             background: rgba(239, 68, 68, 0.18);
             border: 1px solid rgba(248, 113, 113, 0.45);
             color: #FCA5A5;
             font-family: inherit;
-            font-size: 11px;
+            font-size: 12px;
             font-weight: 800;
             font-variant-numeric: tabular-nums;
             line-height: 1;
@@ -317,14 +419,6 @@
             cursor: pointer;
             touch-action: manipulation;
             transition: all 0.15s ease;
-            visibility: hidden;
-            opacity: 0;
-            pointer-events: none;
-        }
-        .wrong-filter-btn.show {
-            visibility: visible;
-            opacity: 1;
-            pointer-events: auto;
         }
         .wrong-filter-btn:hover:not(:disabled) {
             background: rgba(239, 68, 68, 0.3);
@@ -337,7 +431,7 @@
             box-shadow: 0 2px 8px rgba(239, 68, 68, 0.38);
         }
         .wrong-filter-btn:disabled {
-            opacity: 0.5;
+            opacity: 0.48;
             cursor: not-allowed;
         }
 
@@ -353,7 +447,7 @@
             align-items: center;
             justify-content: space-between;
             gap: 6px;
-            height: 20px;
+            height: 18px;
             font-size: 11.5px;
             font-weight: 700;
             line-height: 1.25;
@@ -436,19 +530,21 @@
             .header-selects-row { padding: 0 10px 5px; }
             #set-select,
             #list-filter-select { height: 29px; font-size: 11.5px; padding: 0 6px; }
-            .header-tools-row { padding: 0 10px 5px; gap: 5px; }
+            .header-tools-row { padding: 0 10px 5px; gap: 4px; }
             .header-actions-left { gap: 4px; }
-            .search-box { flex: 1 1 70px; min-width: 70px; height: 30px; padding: 0 5px 0 7px; }
-            .search { font-size: 11.5px; }
+            .search-box { flex: 0 0 28px; width: 28px; min-width: 28px; height: 26px; }
+            .search-box.expanded { flex: 1 1 100%; width: 100%; height: 26px; padding: 0 5px 0 7px; gap: 5px; }
+            .search-toggle-btn { flex: 0 0 26px; width: 26px; height: 24px; }
+            .search { font-size: 12px; }
             .search-count { font-size: 9.5px; padding: 1.5px 4px; }
-            .hdr-action-btn { height: 30px; padding: 0 7px; font-size: 11px; gap: 3px; }
+            .hdr-action-btn { height: 30px; padding: 0 6.5px; font-size: 10.5px; gap: 3px; }
             .study-progress-wrap { padding: 0 10px 7px; }
-            .study-progress-meta { font-size: 10px; gap: 4px; height: 18px; }
+            .study-progress-meta { font-size: 10px; gap: 4px; height: 16px; }
             .study-stat-item { gap: 4px; flex-shrink: 0; }
             .study-dot { width: 6px; height: 6px; }
             .study-meta-left { gap: 4px; }
             .study-meta-right { gap: 7px; }
-            .wrong-filter-btn { height: 18px; padding: 0 6px; font-size: 9.5px; gap: 3px; }
+            .wrong-filter-btn { height: 30px; padding: 0 6.5px; font-size: 10.5px; gap: 3px; }
         }
 
         /* Main scrolling viewport */
@@ -1977,12 +2073,21 @@
 
 <header class="system-header">
     <div class="header-inner">
-        <div class="nav-row">
+        <div class="nav-row" id="nav-row">
             <div class="brand" onclick="toggleVocabPage(true)" title="Nhấn để mở danh sách từ vựng">
                 <span>PMP MASTER</span>
                 <span class="brand-badge">PRO</span>
             </div>
-            <button type="button" class="vocab-nav-btn" id="btn-vocab-open" onclick="toggleVocabPage(true)" title="Xem danh sách từ vựng đã lưu">📚 Từ vựng (<span id="vocab-count-badge">0</span>)</button>
+            <div class="nav-row-right">
+                <button type="button" class="vocab-nav-btn" id="btn-vocab-open" onclick="toggleVocabPage(true)" title="Xem danh sách từ vựng đã lưu">📚 Từ vựng (<span id="vocab-count-badge">0</span>)</button>
+                <div class="search-box" id="search-box">
+                    <button type="button" class="search-toggle-btn" id="btn-search-toggle" aria-label="Tìm kiếm" title="Tìm câu hỏi, số câu">
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+                    </button>
+                    <input class="search" id="q" type="search" placeholder="Tìm câu hỏi, số câu…">
+                    <button type="button" class="search-close-btn" id="btn-search-close" aria-label="Thu gọn tìm kiếm" title="Xóa và thu gọn">✕</button>
+                </div>
+            </div>
         </div>
         <div class="header-selects-row">
             <div class="header-selects">
@@ -2001,21 +2106,18 @@
                 </select>
             </div>
         </div>
-        <div class="header-tools-row">
+        <div class="header-tools-row" id="header-tools-row">
             <div class="header-actions-left">
                 <button type="button" class="hdr-action-btn check" id="btn-check-all" onclick="toggleCheckAll()" title="Chấm điểm toàn bộ danh sách">✓ Kiểm tra</button>
+                <button type="button" class="wrong-filter-btn" id="btn-view-wrong" onclick="toggleWrongOnly()" title="Liệt kê tất cả các câu đã làm sai">Xem câu sai (0)</button>
                 <button type="button" class="hdr-action-btn reset" id="btn-reset-all" onclick="resetAll()" title="Xóa toàn bộ đáp án đã làm trên máy và Google Sheet">↺ Làm lại</button>
                 <button type="button" class="hdr-action-btn ai-cfg" id="btn-ai-settings" onclick="openAiSettingsModal()" title="Cài đặt AI và câu prompt phân tích">⚙ AI</button>
-            </div>
-            <div class="search-box">
-                <input class="search" id="q" type="search" placeholder="Tìm câu hỏi, số câu…">
-                <span class="search-count" id="search-count">0 câu</span>
             </div>
         </div>
         <div class="study-progress-wrap" id="study-progress-wrap" title="Tiến trình làm bài">
             <div class="study-progress-meta">
                 <div class="study-meta-left">
-                    <button type="button" class="wrong-filter-btn" id="btn-view-wrong" onclick="toggleWrongOnly()" title="Liệt kê tất cả các câu đã làm sai">Xem câu sai (0)</button>
+                    <span class="search-count" id="search-count">0 câu</span>
                 </div>
                 <div class="study-meta-right">
                     <span class="study-stat-item score" id="score-badge">
@@ -3220,18 +3322,19 @@ function toggleCheckAll() {
 }
 
 function toggleWrongOnly() {
-    if (!isCheckedMode && !wrongOnly) return;
-    wrongOnly = !wrongOnly;
-    if (wrongOnly) {
-        wrongOnlyIds.clear();
-        currentData.forEach(q => {
+    if (!wrongOnly) {
+        const wrongMatches = currentData.filter(q => {
             const ev = evaluateQuestion(q);
-            if (ev.hasSelection && !ev.ok) {
-                wrongOnlyIds.add(String(q.id));
-            }
+            return ev.hasSelection && !ev.ok;
         });
+        if (wrongMatches.length === 0) return;
+        wrongOnly = true;
+        isCheckedMode = true;
+        wrongOnlyIds.clear();
+        wrongMatches.forEach(q => wrongOnlyIds.add(String(q.id)));
         shownAnsIds.clear();
     } else {
+        wrongOnly = false;
         wrongOnlyIds.clear();
     }
     idx = 0;
@@ -4840,15 +4943,14 @@ function updateStudyProgressBar(done, right, wrong, total) {
         checkBtn.textContent = isCheckedMode ? '✓ Sửa tiếp' : '✓ Kiểm tra';
     }
     if (wrongBtn) {
-        const showWrongBtn = isCheckedMode || wrongOnly;
         const displayWrongCount = wrongOnly && wrongOnlyIds.size > 0 ? wrongOnlyIds.size : safeWrong;
-        wrongBtn.classList.toggle('show', showWrongBtn);
+        wrongBtn.classList.add('show');
         wrongBtn.classList.toggle('active', wrongOnly);
-        wrongBtn.disabled = !showWrongBtn || (!wrongOnly && safeWrong === 0);
+        wrongBtn.disabled = !wrongOnly && safeWrong === 0;
         wrongBtn.textContent = wrongOnly ? `✕ Bỏ xem sai (${displayWrongCount})` : `Xem câu sai (${safeWrong})`;
         wrongBtn.title = wrongOnly
             ? 'Nhấn để bỏ lọc câu sai và quay về danh sách ban đầu'
-            : 'Liệt kê tất cả các câu đã làm sai';
+            : (safeWrong === 0 ? 'Chưa có câu nào làm sai' : 'Liệt kê tất cả các câu đã làm sai');
     }
 }
 
@@ -4883,7 +4985,67 @@ document.addEventListener('keydown', e => {
     }
 });
 
-document.getElementById('q').addEventListener('input', onSearchInput);
+const searchToolsRowEl = document.getElementById('nav-row');
+const searchBoxEl = document.getElementById('search-box');
+const searchInputEl = document.getElementById('q');
+const searchToggleBtnEl = document.getElementById('btn-search-toggle');
+const searchCloseBtnEl = document.getElementById('btn-search-close');
+
+function setSearchExpanded(expanded, focusInput = false) {
+    if (!searchBoxEl || !searchToolsRowEl) return;
+    const isExp = Boolean(expanded);
+    searchBoxEl.classList.toggle('expanded', isExp);
+    searchToolsRowEl.classList.toggle('search-expanded', isExp);
+    if (searchToggleBtnEl) searchToggleBtnEl.setAttribute('aria-expanded', isExp ? 'true' : 'false');
+    if (isExp && focusInput && searchInputEl) {
+        requestAnimationFrame(() => searchInputEl.focus());
+    }
+}
+
+if (searchToggleBtnEl) {
+    searchToggleBtnEl.addEventListener('click', () => {
+        setSearchExpanded(true, true);
+    });
+}
+if (searchBoxEl) {
+    searchBoxEl.addEventListener('click', e => {
+        if (!searchBoxEl.classList.contains('expanded') && !(e.target && e.target.closest('#btn-search-close'))) {
+            setSearchExpanded(true, true);
+        }
+    });
+}
+if (searchCloseBtnEl) {
+    searchCloseBtnEl.addEventListener('click', e => {
+        e.stopPropagation();
+        if (searchInputEl && searchInputEl.value) {
+            searchInputEl.value = '';
+            onSearchInput();
+        }
+        if (searchInputEl) searchInputEl.blur();
+        setSearchExpanded(false);
+    });
+}
+if (searchInputEl) {
+    searchInputEl.addEventListener('input', onSearchInput);
+    searchInputEl.addEventListener('blur', () => {
+        setTimeout(() => {
+            if (searchInputEl && !searchInputEl.value.trim() && document.activeElement !== searchInputEl) {
+                setSearchExpanded(false);
+            }
+        }, 120);
+    });
+    searchInputEl.addEventListener('keydown', e => {
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            if (searchInputEl.value) {
+                searchInputEl.value = '';
+                onSearchInput();
+            }
+            searchInputEl.blur();
+            setSearchExpanded(false);
+        }
+    });
+}
 
 document.getElementById('book-page').addEventListener('keydown', e => {
     const li = e.target.closest('.opt[data-qid]');
@@ -5124,6 +5286,7 @@ async function startApp() {
     const searchInput = document.getElementById('q');
     if (searchInput && typeof localPrefs.q === 'string') {
         searchInput.value = localPrefs.q;
+        setSearchExpanded(Boolean(localPrefs.q.trim()));
     }
     isCheckedMode = Boolean(localPrefs.checkedMode);
     wrongOnly = Boolean(localPrefs.wrongOnly);

@@ -2109,7 +2109,7 @@
         <div class="header-tools-row" id="header-tools-row">
             <div class="header-actions-left">
                 <button type="button" class="hdr-action-btn check" id="btn-check-all" onclick="toggleCheckAll()" title="Chấm điểm toàn bộ danh sách">✓ Kiểm tra</button>
-                <button type="button" class="wrong-filter-btn" id="btn-view-wrong" onclick="toggleWrongOnly()" title="Liệt kê tất cả các câu đã làm sai">Xem câu sai (0)</button>
+                <button type="button" class="wrong-filter-btn" id="btn-view-wrong" onclick="toggleWrongOnly()" title="Liệt kê tất cả các câu đã làm sai">Xem câu sai</button>
                 <button type="button" class="hdr-action-btn reset" id="btn-reset-all" onclick="resetAll()" title="Xóa toàn bộ đáp án đã làm trên máy và Google Sheet">↺ Làm lại</button>
                 <button type="button" class="hdr-action-btn ai-cfg" id="btn-ai-settings" onclick="openAiSettingsModal()" title="Cài đặt AI và câu prompt phân tích">⚙ AI</button>
             </div>
@@ -4947,10 +4947,12 @@ function updateStudyProgressBar(done, right, wrong, total) {
         wrongBtn.classList.add('show');
         wrongBtn.classList.toggle('active', wrongOnly);
         wrongBtn.disabled = !wrongOnly && safeWrong === 0;
-        wrongBtn.textContent = wrongOnly ? `✕ Bỏ xem sai (${displayWrongCount})` : `Xem câu sai (${safeWrong})`;
+        wrongBtn.textContent = wrongOnly
+            ? (isCheckedMode ? `✕ Bỏ xem sai (${displayWrongCount})` : '✕ Bỏ xem sai')
+            : (isCheckedMode ? `Xem câu sai (${safeWrong})` : 'Xem câu sai');
         wrongBtn.title = wrongOnly
             ? 'Nhấn để bỏ lọc câu sai và quay về danh sách ban đầu'
-            : (safeWrong === 0 ? 'Chưa có câu nào làm sai' : 'Liệt kê tất cả các câu đã làm sai');
+            : (isCheckedMode && safeWrong === 0 ? 'Chưa có câu nào làm sai' : 'Liệt kê tất cả các câu đã làm sai');
     }
 }
 
